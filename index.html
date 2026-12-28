@@ -468,7 +468,8 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => input.keys.delete(e.code));
 addEventListener('blur', () => { input.keys.clear(); input.fire = input.aim = false; if (state === 'play') pause(); });
-addEventListener('mousedown', e => { if (touch || state !== 'play') return; if (e.button === 0) input.fire = true; if (e.button === 2) input.aim = true; });
+addEventListener('mousedown', e => { if (touch || state !== 'play') return; if (watching()) { if (e.button === 0 && (document.pointerLockElement || freeMouse)) pointOrder(); return; }      // act right away, so a quick click is never missed
+  if (e.button === 0) input.fire = true; if (e.button === 2) input.aim = true; });
 addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('mouseup', e => { if (touch) return; if (e.button === 0) input.fire = false; if (e.button === 2) input.aim = false; });
 addEventListener('wheel', e => { if (state === 'play' && !watching()) pickWeapon((player.weapon + (e.deltaY > 0 ? 1 : player.guns.length - 1)) % player.guns.length); }, { passive: true });
