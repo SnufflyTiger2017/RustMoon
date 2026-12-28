@@ -87,7 +87,7 @@ kbd{font:700 14px Barlow,sans-serif;background:#ffe9cf26;border-radius:3px;paddi
   <div class="row"><button id="go">Play</button><button id="maps" hidden>Choose a map</button></div>
   <div id="keys">
     <span><kbd>WASD</kbd>move</span><span><kbd>Mouse</kbd>aim and fire</span><span><kbd>Space</kbd>jump</span>
-    <span><kbd>Shift</kbd>sprint</span><span><kbd>R</kbd>reload</span><span><kbd>Right mouse</kbd>zoom</span><span><kbd>1 to 5</kbd>or wheel, swap</span><span><kbd>V</kbd>see yourself</span><span><kbd>Esc</kbd>pause</span>
+    <span><kbd>Shift</kbd>sprint</span><span><kbd>R</kbd>reload</span><span><kbd>G</kbd>throw knife</span><span><kbd>Right mouse</kbd>zoom</span><span><kbd>1 to 5</kbd>or wheel, swap</span><span><kbd>V</kbd>see yourself</span><span><kbd>Esc</kbd>pause</span>
   </div>
 </div>
 
@@ -463,13 +463,14 @@ addEventListener('keydown', e => {
   }
   if (/^Digit[12345]$/.test(e.code)) pickWeapon(e.code === 'Digit5' ? player.guns.length - 1 : +e.code[5] < player.guns.length ? +e.code[5] - 1 : -1);   // 5 is always the knife
   if (e.code === 'KeyR') startReload();
+  if (e.code === 'KeyG') throwKnife();
   if (e.code === 'KeyV') thirdPerson = !thirdPerson;
   if (e.code === 'Escape' || e.code === 'KeyP') pause();
 });
 addEventListener('keyup', e => input.keys.delete(e.code));
 addEventListener('blur', () => { input.keys.clear(); input.fire = input.aim = false; if (state === 'play') pause(); });
 addEventListener('mousedown', e => { if (touch || state !== 'play') return; if (watching()) { if (e.button === 0 && (document.pointerLockElement || freeMouse)) pointOrder(); return; }      // act right away, so a quick click is never missed
-  if (e.button === 0) input.fire = true; if (e.button === 2) input.aim = true; });
+  if (e.button === 0) input.fire = true; if (e.button === 2) { if (gunOf(player).melee) throwKnife(); else input.aim = true; } });
 addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('mouseup', e => { if (touch) return; if (e.button === 0) input.fire = false; if (e.button === 2) input.aim = false; });
 addEventListener('wheel', e => { if (state === 'play' && !watching()) pickWeapon((player.weapon + (e.deltaY > 0 ? 1 : player.guns.length - 1)) % player.guns.length); }, { passive: true });
@@ -501,7 +502,7 @@ if (touch) {
   const hold = (id, down, up) => { $(id).onpointerdown = down; $(id).onpointerup = $(id).onpointercancel = up || null; };
   hold('bFire', () => input.fire = true, () => input.fire = false);
   hold('bJump', () => input.keys.add('Space'), () => input.keys.delete('Space'));
-  hold('bLoad', startReload);
+  hold('bLoad', () => gunOf(player).melee ? throwKnife() : startReload());
   hold('bGun', () => watching() ? switchCrew() : pickWeapon((player.weapon + 1) % player.guns.length));
 }
 
@@ -1150,7 +1151,7 @@ function respawn(f) {
   f.yaw = Math.atan2(f.pos.x, f.pos.z); if (!MODES[mode].alone) f.yaw = turn; f.pitch = 0;
   Object.assign(f, { feet: ground(f.pos.x, f.pos.z), vy: 0, grounded: true, hp: 100, dead: 0, safe: 1.5, calmFor: 9, wait: .4, foe: null, think: 0, hot: 0, left: gunOf(f).mag, reload: 0 });
   f.goal.copy(f.pos); cleanUp(f);
-  if (f.you) { input.yaw = f.yaw; input.pitch = 0; playClip(); pickWeapon(0); }
+  if (f.you) { input.yaw = f.yaw; input.pitch = 0; playClip(); f.noKnife = 0; f.thrown = null; f.lastGun = 0; pickWeapon(0); }
 }
 function animatePerson(f, dt) {
   if (f.out) { f.mesh.visible = false; return; }
@@ -1198,6 +1199,7 @@ function startReload() {
 function poseGun() {
   const g = barrelOf(player.team, gunOf(player)), c = clip || {}, t = clip ? clipTime / clip.time : 0;
   pose(g, c.gun, t); pose(g.left, c.left, t, true); pose(g.right, c.right, t, true); for (const n in g.parts) pose(g.parts[n], c[n], t);
+  if (gunOf(player).melee) for (const m of g.children) if (m !== g.left && m !== g.right) m.visible = !(player.noKnife > 0);      // empty hand while the knife is away
 }
 function updateReload(dt) {
   if (clip) {
@@ -1214,7 +1216,7 @@ function updateReload(dt) {
 }
 const gunOf = f => f.guns[f.weapon];
 const REST = V(.27, -.24, -.55); gun.scale.setScalar(.85);
-function pickWeapon(i) { if (!player.guns[i] || i === player.weapon && reloading) return; playClip(); player.salvo = 0; player.weapon = i; player.wait = Math.max(player.wait, .15); player.kick = .3; const b = barrelOf(player.team, gunOf(player)); for (const k in barrels) barrels[k].visible = barrels[k] === b; drawHud(); }
+function pickWeapon(i) { if (!player.guns[i] || i === player.weapon && reloading) return; playClip(); player.salvo = 0; player.weapon = i; if (!gunOf(player).melee) player.lastGun = i; player.wait = Math.max(player.wait, .15); player.kick = .3; const b = barrelOf(player.team, gunOf(player)); for (const k in barrels) barrels[k].visible = barrels[k] === b; drawHud(); }
 
 function updatePlayer(dt) {
   if (watching()) return updateGhost(dt);
@@ -1252,9 +1254,10 @@ function updatePlayer(dt) {
   gun.position.set(REST.x + Math.cos(player.step) * .012 * bob, REST.y - Math.abs(Math.sin(player.step)) * .014 * bob, REST.z + player.kick);
   gun.rotation.x = player.kick * 1.1;
   const spins = W.spin && input.fire && !reloading && player.mag[player.weapon] > 0; spinUp = clamp(spinUp + (spins ? dt / W.spin : -dt * 1.3), 0, 1); spinAngle += spinUp * dt * 30; if (W.spin && spinUp > .05 && (whir -= dt) <= 0) { whir = .09; play('whir', spinUp); }
-  updateReload(dt);
+  updateReload(dt); updateKnife(dt);
   if (player.wait > 0 || reloading) return;
   if (player.mag[player.weapon] <= 0 && player.ammo[player.weapon] > 0) { if (input.fire) play('empty'); startReload(); return; }   // empty: reload by itself
+  if (W.melee && player.noKnife > 0) return;                           // it's still stuck in something
   if (!input.fire && !player.salvo) return;                            // a burst finishes by itself, even if you let go
   if (W.spin && spinUp < 1) return;                                    // the barrels have to be at full speed first
   if (player.mag[player.weapon] <= 0) { play('empty'); const i = player.guns.findIndex((w, i) => player.mag[i] + player.ammo[i] > 0); pickWeapon(i); return; }        // totally out: next gun that has bullets, or the knife
@@ -1316,6 +1319,23 @@ function stab(f, from, dir, w, power) {                                 // a kni
   if (blood && who.safe <= 0) { addBlood(who, from, chestOf(who).sub(from).normalize(), false); burst(chestOf(who), 0xb01020, 5, 2, .05); }
   play('stab', f.you || who.you ? 1 : .3); if (f.you) hitMarker(behind); damage(who, behind ? 200 : w.damage * power, f, dir.clone().multiplyScalar(4).setY(1.5));
 }
+/* THROWING YOUR KNIFE. It borrows everything from the throwing knives: the same flying,
+   spinning and sticking code. The new part is that you only have one, so you have to get it back. */
+const THROWN = { sound: 'throwing', damage: 80, wait: .4, speed: 34, drop: 12, spread: 0, muzzle: .3, thrown: true }, KNIFE_BACK = 5;      // KNIFE_BACK = seconds until you get a new one
+function throwKnife() {
+  if (state !== 'play' || watching() || !alive(player) || player.noKnife > 0) return;
+  const dir = V(), from = camera.position.clone(); camera.getWorldDirection(dir); if (thirdPerson) from.addScaledVector(dir, 3);
+  fire(player, from, dir, { ...THROWN, flies: player.guns[player.guns.length - 1].sound }, 0, 1);                                            // your own knife: straight or curved
+  player.thrown = shots[shots.length - 1].mesh; player.noKnife = KNIFE_BACK; player.safe = 0;
+  if (gunOf(player).melee && player.guns.length > 1) pickWeapon(player.lastGun < player.guns.length - 1 ? player.lastGun : 0); else { player.kick = .08; if (gunOf(player).melee) playClip(RELOADS.throwing.cycle); } drawHud();
+}
+function updateKnife(dt) {
+  if (!(player.noKnife > 0)) return; const before = Math.ceil(player.noKnife), m = player.thrown, flying = shots.some(s => s.mesh === m); player.noKnife -= dt;
+  if (m && m.parent && !flying && m.getWorldPosition(_d).distanceTo(V(player.pos.x, player.feet + .8, player.pos.z)) < 1.7) {               // close enough to grab it
+    m.parent.remove(m); player.noKnife = 0; player.thrown = null; play('pickup'); say('', 'Got your knife back', 1);
+  } else if (player.noKnife <= 0) { player.thrown = null; play('click'); }
+  if (Math.ceil(player.noKnife) !== before) drawHud();
+}
 function firstHit(limit, side) {                                      // side = the shooter's side: friends can't be hit
   const best = { dist: limit, who: null, crit: false };
   for (const f of fighters) {
@@ -1356,15 +1376,17 @@ function explode(s, pos) {
 }
 const darts = {}, stuck = [];
 function dartShape(kind) {                                             // the pointy end faces +z, because lookAt() turns +z towards the target
+  if (!darts[kind] && MODELS[kind]) darts[kind] = gunShape(kind).clone().translate(0, .11, .05).rotateY(Math.PI);                                // a real knife, turned to point forwards
   if (!darts[kind]) { const g = new THREE.Group(), t = buildTools(g); if (kind === 'bolt') { t.tube(.008, .46, 0, 0, .05, M.wood); t.cone(.016, .001, .06, 0, 0, -.41, M.steel); for (const a of [0, 2.1, 4.2]) t.part(.003, .04, .09, M.red, Math.sin(a) * .02, Math.cos(a) * .02, 0).rotation.z = -a; } else { t.cut([[.08, -.014], [.08, .014], [.0, .02], [-.22, 0], [.0, -.02]], .008, M.silver, 0, .002); t.part(.016, .02, .09, M.black, 0, 0, .1); }
     glue(g, new THREE.MeshStandardMaterial()); darts[kind] = g.glued.geometry.rotateY(Math.PI); } return darts[kind];
 }
 function land(s, p, hit) {                                             // a bolt or blade arrived: hurt someone, or stay stuck where it hit
-  const m = s.mesh, dir = s.vel.clone().normalize(); play('thunk', 1 / (1 + p.distanceTo(player.pos) / 8));
+  const m = s.mesh, dir = s.vel.clone().normalize(); m.children[0].rotation.x = 0; play('thunk', 1 / (1 + p.distanceTo(player.pos) / 8));
   if (hit.toy) toyShot(hit.toy, s.w.damage, dir);
   if (hit.who) {
     const f = hit.who, bleeds = blood && f.safe <= 0; if (bleeds) { addBlood(f, p.clone().addScaledVector(dir, -.6), dir, hit.crit); burst(p, 0xb01020, 4, 2, .05); }
-    m.position.copy(p).addScaledVector(dir, .12); if (f.safe <= 0 && f.marks.length < 12) { f.mesh.updateMatrixWorld(true); (hit.crit ? f.head : f.mesh).attach(m); f.marks.push(m); } else scene.remove(m);      // it's a child of their body now, so it moves with them
+    f.mesh.updateMatrixWorld(true); caster.set(p.clone().addScaledVector(dir, -.4), dir); const skin = caster.intersectObjects([f.head, f.mesh, f.arms, ...f.armParts, ...f.legs, ...f.shins].filter(q => q.glued).map(q => q.glued))[0];      // the hit box is bigger than the body, so find where the real body is
+    m.position.copy(skin ? skin.point : p).addScaledVector(dir, s.w.flies === 'bolt' ? .12 : -.06); if (f.safe <= 0 && f.marks.length < 12) { f.mesh.updateMatrixWorld(true); (hit.crit ? f.head : f.mesh).attach(m); f.marks.push(m); } else scene.remove(m);      // it's a child of their body now, so it moves with them
     if (s.owner.you) hitMarker(hit.crit); damage(f, s.w.damage * s.power * (hit.crit ? 2 : 1), s.owner, dir.multiplyScalar(6).setY(1.5), hit.crit); return;
   }
   if (hit.toy || s.life <= 0) { scene.remove(m); return; }
@@ -1377,7 +1399,7 @@ function updateShots(dt) {
     const who = firstHit(999, s.owner.side), toy = toys && toyHit(who.dist), reach = Math.min(wallDistance(ray, 999), who.dist, toy ? toy.dist : 999);            // would it touch something during this step?
     s.life -= dt; const done = reach < step || s.life <= 0;
     if (done && s.w.flies) { const hit = reach < step ? { who: who.dist <= reach ? who.who : null, crit: who.crit, toy: toy && toy.dist <= reach ? toy : null } : {}; p.addScaledVector(ray.direction, Math.min(step, reach)); shots.splice(i, 1); land(s, p, hit); continue; }
-    p.addScaledVector(ray.direction, Math.min(step, reach)); if (s.w.flies) { s.mesh.lookAt(_d.copy(p).add(s.vel)); if (s.w.flies === 'blade') s.mesh.children[0].rotation.x += dt * 22; } else if (!calm) burst(p, 0xffb35c, 1, .5, .12);
+    p.addScaledVector(ray.direction, Math.min(step, reach)); if (s.w.flies) { s.mesh.lookAt(_d.copy(p).add(s.vel)); if (s.w.flies !== 'bolt') s.mesh.children[0].rotation.x += dt * 22; } else if (!calm) burst(p, 0xffb35c, 1, .5, .12);
     if (done) { explode(s, p); scene.remove(s.mesh); shots.splice(i, 1); }
   }
 }
@@ -1812,7 +1834,7 @@ function drawHud() {
   const hp = Math.max(0, Math.ceil(player.hp)), a = player.ammo[player.weapon];
   $('spare').textContent = reloading ? 'reloading' : '/ ' + (a === Infinity ? '∞' : a);
   $('hp').textContent = hp; $('hpbar').style.width = hp + '%'; $('bl').className = hp < 35 ? 'low' : '';
-  $('ammo').textContent = gunOf(player).melee ? '' : player.mag[player.weapon]; if (gunOf(player).melee) $('spare').textContent = 'sneak up behind them'; $('gname').textContent = gunOf(player).name;
+  $('ammo').textContent = gunOf(player).melee ? '' : player.mag[player.weapon]; if (gunOf(player).melee) $('spare').textContent = player.noKnife > 0 ? 'new knife in ' + Math.ceil(player.noKnife) : 'right click to throw'; $('gname').textContent = gunOf(player).name;
   const sides = !!MODES[mode].alone; if (!sides && !lobby) $('tc').innerHTML = crews().map(t => `<div><b class="t${t}">${CRESTS[t]}${TEAMS[t].name}</b><span class="num">${teamScore[t]}</span></div>`).join('');
   $('tc').hidden = lobby || sides; $('rank').hidden = lobby ? !(toys && (toys.range.on || toys.course.on)) : !sides;
   if (sides && !lobby) { let top = -1; for (const f of fighters) if (!f.out && f.side !== player.side && (top < 0 || teamScore[f.side] > teamScore[top])) top = f.side; $('r0').textContent = teamScore[player.side]; $('r1').textContent = teamScore[top]; $('mine').textContent = mode === 'duos' ? 'Your pair' : 'You'; $('best').textContent = nameOf(top); }

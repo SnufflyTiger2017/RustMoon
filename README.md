@@ -23,6 +23,7 @@ Rust Yard, Frost Pass, Hill Farm, Night Blocks, Jungle Temple, Train Canyon (kee
 | Mouse | Aim, left click to fire, right click to zoom |
 | Space / Shift | Jump / sprint |
 | R | Reload |
+| G | Throw your knife (or right click while holding it). Walk over it to get it back |
 | 1 to 5, or wheel | Swap weapon (5 is the knife) |
 | V | See yourself |
 | Esc | Pause |
