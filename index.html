@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Rust Moon</title>
-<meta name="claude:search" content="Rust Moon is a 3D shooter (FPS) for the browser with low-poly outlaws. Four crews fight in five modes: team battle, four-crew gang war, quick play, duos and solo free-for-all. A campfire hideout has a shooting range, jump course, football and gates to eight maps, such as a desert, a snowy pass, a city, a jungle temple, a train canyon, a pirate beach and a low-gravity moon base. Reload animations, ragdolls, three difficulty levels; cartoon blood can be switched off. Keyboard and mouse, or touch.">
+<meta name="claude:search" content="Rust Moon is a 3D shooter (FPS) for the browser with low-poly outlaws. Four crews fight in six modes: team battle, gang war, quick play, duos, solo, and commander, where you fly over the battle and give orders. A campfire hideout has a shooting range, jump course, football and gates to eight maps, such as a desert, a snowy pass, a city, a jungle temple, a train canyon, a pirate beach and a low-gravity moon base. Reload animations, ragdolls, three difficulty levels; cartoon blood can be switched off. Keyboard and mouse, or touch.">
 <!-- Ask search engines not to list this page, follow its links, or keep a copy -->
 <meta name="robots" content="noindex, nofollow, noarchive, noimageindex">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -45,6 +45,7 @@ h1,h2,.num{font-family:"Big Shoulders Display",Impact,sans-serif;font-weight:900
 #mark.crit{filter:sepia(1) saturate(9) hue-rotate(-12deg)}
 #hurt{inset:0;opacity:0;box-shadow:inset 0 0 130px 20px var(--hot)}
 #from{left:50%;top:50%;width:260px;height:260px;margin:-130px;opacity:0;border-radius:50%;border:9px solid transparent;border-top-color:var(--hot)}
+#orders{left:50%;bottom:16px;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;width:min(820px,96vw);text-shadow:none}#orders b{display:flex;align-items:center;gap:6px;font-size:18px;padding:6px 12px;border-radius:5px;background:#2b1326d0}#orders svg{width:22px;height:22px}#orders button{min-height:44px;padding:0 13px;border:0;border-radius:5px;background:#2b1326d0;color:var(--sand);font:700 16px Barlow,sans-serif;pointer-events:auto;cursor:pointer}#orders .on{background:#a8232f;color:#fff}#orders small{flex-basis:100%;text-align:center;font-size:15px;text-shadow:0 1px 3px #2b1326,0 0 6px #2b1326}
 #say{left:0;right:0;top:20%;text-align:center;opacity:0;transition:opacity .3s}
 #say b{display:block;font:900 clamp(40px,8vw,84px)/1 "Big Shoulders Display",Impact,sans-serif}
 </style>
@@ -55,6 +56,7 @@ h1,h2,.num{font-family:"Big Shoulders Display",Impact,sans-serif;font-weight:900
   <div id="tl"><span id="you"></span></div><div id="tr"><div id="feed"></div></div>
   <div id="bl">Health<span class="num" id="hp">100</span><div class="bar"><i id="hpbar"></i></div></div>
   <div id="br"><span id="gname">Rifle</span><div id="rounds"><span class="num" id="ammo">30</span><span id="spare"></span></div><div id="guns"></div></div>
+  <div id="orders" hidden></div>
   <div id="say"><b id="say1"></b><span id="say2"></span></div>
 </div>
 
@@ -76,7 +78,7 @@ kbd{font:700 14px Barlow,sans-serif;background:#ffe9cf26;border-radius:3px;paddi
   <h1 id="title">Rust Moon</h1>
   <p id="blurb">Your crew against its rival, five on each side. Everyone brings their own guns. First crew to 25 wins.</p>
   <div id="picks">
-    <div class="pick" id="modes" role="group" aria-label="Game mode"><button data-v="team" aria-pressed="true">Team Battle</button><button data-v="gang" aria-pressed="false">Gang War</button><button data-v="quick" aria-pressed="false">Quick Play</button><button data-v="duos" aria-pressed="false">Duos</button><button data-v="solo" aria-pressed="false">Solo</button></div>
+    <div class="pick" id="modes" role="group" aria-label="Game mode"><button data-v="team" aria-pressed="true">Team Battle</button><button data-v="gang" aria-pressed="false">Gang War</button><button data-v="quick" aria-pressed="false">Quick Play</button><button data-v="duos" aria-pressed="false">Duos</button><button data-v="solo" aria-pressed="false">Solo</button><button data-v="command" aria-pressed="false">Commander</button></div>
     <div class="pick" id="teams" role="group" aria-label="Your team"><button data-v="0" aria-pressed="true">Skulls</button><button data-v="1" aria-pressed="false">Vipers</button><button data-v="2" aria-pressed="false">Wolves</button><button data-v="3" aria-pressed="false">Ravens</button></div>
     <div class="pick" id="levels" role="group" aria-label="Difficulty"><button data-v="easy" aria-pressed="false">Easy</button><button data-v="normal" aria-pressed="true">Normal</button><button data-v="hard" aria-pressed="false">Hard</button></div>
     <div class="pick" id="blood" role="group" aria-label="Blood"><button data-v="on" aria-pressed="true">Blood on</button><button data-v="off" aria-pressed="false">Blood off</button></div>
@@ -101,12 +103,13 @@ const PLAYER = { speed: 7.5, sprint: 11, jump: 8.2, gravity: 21, radius: .45 };
 
 /* MODES. The same game with different rules switched on or off.
    find = start with a knife and look for guns     alone = your crew is not on your side, only your pair or nobody
-   crews = how many crews play, per = people in each */
+   crews = how many crews play, per = people in each, watch = you give orders instead of fighting */
 const MODES = {
   team:  { name: 'Team Battle', goal: 25, crews: 2, per: 5, find: false, about: 'Your crew against its rival, five on each side. Everyone brings their own guns. First crew to 25 wins.' },
   gang:  { name: 'Gang War',    goal: 20, crews: 4, per: 4, find: false, about: 'All four crews at once, four people each, one crew on every side of the map. First crew to 20 wins.' },
   quick: { name: 'Quick Play',  goal: 25, crews: 2, per: 5, find: true,  about: 'Straight into a random map with your crew and only a knife. Find guns, including six special ones. First crew to 25 wins.' },
   duos:  { name: 'Duos',        goal: 12, crews: 2, per: 5, find: true,  alone: true, about: 'Five pairs. You, one partner and a knife each. Find guns, and trust nobody else. First pair to 12 wins.' },
+  command: { name: 'Commander', goal: 25, crews: 2, per: 5, find: false, watch: true, about: 'You are an invisible force. Fly over the battle and give your crew orders, like flank them or fall back. First crew to 25 wins.' },
   solo:  { name: 'Solo',        goal: 8,  crews: 4, per: 3, find: true,  alone: true, about: 'Every man for himself, twelve players from all four crews. You start with a knife, so find a gun fast. First to 8 wins.' },
 };
 let mode = 'team';
@@ -453,6 +456,11 @@ addEventListener('keydown', e => {
   if (state === 'play' && ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   input.keys.add(e.code);
   if (state !== 'play') return;
+  if (watching()) {
+    if (e.code === 'Tab' || e.code === 'KeyQ') { e.preventDefault(); switchCrew(); }
+    const id = Object.keys(ORDERS).find(id => 'Digit' + ORDERS[id].key === e.code); if (id) command(id);
+    if (e.code === 'Escape' || e.code === 'KeyP') pause(); return;
+  }
   if (/^Digit[12345]$/.test(e.code)) pickWeapon(e.code === 'Digit5' ? player.guns.length - 1 : +e.code[5] < player.guns.length ? +e.code[5] - 1 : -1);   // 5 is always the knife
   if (e.code === 'KeyR') startReload();
   if (e.code === 'KeyV') thirdPerson = !thirdPerson;
@@ -463,7 +471,7 @@ addEventListener('blur', () => { input.keys.clear(); input.fire = input.aim = fa
 addEventListener('mousedown', e => { if (touch || state !== 'play') return; if (e.button === 0) input.fire = true; if (e.button === 2) input.aim = true; });
 addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('mouseup', e => { if (touch) return; if (e.button === 0) input.fire = false; if (e.button === 2) input.aim = false; });
-addEventListener('wheel', e => { if (state === 'play') pickWeapon((player.weapon + (e.deltaY > 0 ? 1 : player.guns.length - 1)) % player.guns.length); }, { passive: true });
+addEventListener('wheel', e => { if (state === 'play' && !watching()) pickWeapon((player.weapon + (e.deltaY > 0 ? 1 : player.guns.length - 1)) % player.guns.length); }, { passive: true });
 function look(dx, dy, k) {
   input.yaw -= dx * k;
   input.pitch = clamp(input.pitch - dy * k, -1.5, 1.5);              // stop before you flip over backwards
@@ -493,7 +501,7 @@ if (touch) {
   hold('bFire', () => input.fire = true, () => input.fire = false);
   hold('bJump', () => input.keys.add('Space'), () => input.keys.delete('Space'));
   hold('bLoad', startReload);
-  hold('bGun', () => pickWeapon((player.weapon + 1) % player.guns.length));
+  hold('bGun', () => watching() ? switchCrew() : pickWeapon((player.weapon + 1) % player.guns.length));
 }
 
 /* ============================================================
@@ -1148,7 +1156,7 @@ function animatePerson(f, dt) {
   f.hot = Math.max(0, f.hot - dt * 7);
   f.skin.emissive.setScalar(f.safe > 0 ? .25 + Math.sin(f.safe * 20) * .2 : f.hot * .9);          // white blink when hit, pulse while protected
   if (f.doll) { f.mesh.visible = true; f.mesh.arrow.visible = false; stepDoll(f, dt); return; }                      // physics is in charge now
-  f.mesh.arrow.visible = f.side === player.side && !f.you;
+  f.mesh.arrow.visible = watching() || f.side === player.side && !f.you; f.mesh.arrow.scale.setScalar(!watching() ? 1 : f.side === player.side ? 2.6 : 1.3);
   const speed = Math.hypot(f.vel.x, f.vel.z), swing = Math.min(1, speed / 5) * .75; f.step += speed * dt * 1.7;
   f.legs.forEach((l, i) => { const p = f.step + i * Math.PI; l.rotation.x = f.grounded ? Math.sin(p) * swing : i ? .6 : -.5; f.shins[i].rotation.x = f.grounded ? .06 + Math.max(0, Math.cos(p)) * swing * 1.3 : .8; });   // knees bend as the leg comes forward
   f.mesh.position.set(f.pos.x, f.feet + Math.abs(Math.cos(f.step)) * .05 * swing, f.pos.z);
@@ -1208,6 +1216,7 @@ const REST = V(.27, -.24, -.55); gun.scale.setScalar(.85);
 function pickWeapon(i) { if (!player.guns[i] || i === player.weapon && reloading) return; playClip(); player.salvo = 0; player.weapon = i; player.wait = Math.max(player.wait, .15); player.kick = .3; const b = barrelOf(player.team, gunOf(player)); for (const k in barrels) barrels[k].visible = barrels[k] === b; drawHud(); }
 
 function updatePlayer(dt) {
+  if (watching()) return updateGhost(dt);
   const sh = calm ? 0 : shake, W = gunOf(player), aim = input.aim && !reloading, scoped = aim && W.zoom < 30;
   gun.visible = alive(player) && !thirdPerson && !(scoped && camera.fov < 40); $('scope').hidden = !(scoped && camera.fov < 40 && alive(player));
   const fov = aim && alive(player) ? W.zoom : 75;               // zooming in is just a narrower camera angle
@@ -1319,6 +1328,7 @@ function firstHit(limit, side) {                                      // side = 
 }
 function damage(f, amount, by, push = V(), headHit = false) {
   if (!alive(f) || f.safe > 0 || state !== 'play') return;
+  if (watching()) amount *= edge(by, f);
   f.hp -= amount; f.hot = 1; f.calmFor = 0;
   if (f.you) hurtFrom(by.pos); else if (!f.foe) { f.foe = by; f.react = .35; }                   // shot from behind? turn round
   if (f.hp > 0) return;
@@ -1392,8 +1402,9 @@ function think(f) {
   if (foe && foe !== f.foe) f.react = brain(f).react * rand(.7, 1.3);
   f.foe = foe;
   if (!f.last || f.last.distanceTo(f.pos) > .6) { f.last = f.pos.clone(); f.still = 0; }                                // walking into a wall for too long? give up and go somewhere else
-  else if (!foe && ++f.still > 6) { f.still = 0; f.lean *= -1; f.dodge = 1.3; const a = rand(0, 6.283), r = rand(5, ARENA - 8); f.goal.set(Math.cos(a) * r, 0, Math.sin(a) * r); pushOut(f.goal, .6, ground(f.goal.x, f.goal.z)); f.wander = 8; return; }
+  else if (!foe && !f.posted && ++f.still > 6) { f.still = 0; f.lean *= -1; f.dodge = 1.3; const a = rand(0, 6.283), r = rand(5, ARENA - 8); f.goal.set(Math.cos(a) * r, 0, Math.sin(a) * r); pushOut(f.goal, .6, ground(f.goal.x, f.goal.z)); f.wander = 8; return; }
   if (f.wander > 0 && !foe) { f.wander--; return; }
+  const order = watching() && orders[f.team]; if (order) return obey(f, order); f.march = f.posted = f.push = false;                      // the boss said something? do that
   if (bare && !foe) { let d = Infinity; for (const l of loot) if (l.wait <= 0) { const e = l.g.position.distanceTo(f.pos); if (e < d) { d = e; f.goal.set(l.g.position.x, 0, l.g.position.z); } } if (d < Infinity) return; }   // go and get the nearest gun
   if (foe || f.goal.distanceTo(f.pos) > 2 && Math.random() > .06) return;                         // keep the goal you have
   const medkit = supplies.find(s => s.kind === 0 && s.wait <= 0 && !s.off), others = fighters.filter(o => o.side !== f.side && alive(o));
@@ -1401,21 +1412,25 @@ function think(f) {
   else if (others.length) { const o = others[Math.floor(rand(0, others.length))]; f.goal.set(o.pos.x + rand(-7, 7), 0, o.pos.z + rand(-7, 7)); }
   f.goal.y = 0; const r = Math.hypot(f.goal.x, f.goal.z); if (r > ARENA - 6) f.goal.multiplyScalar((ARENA - 6) / r); pushOut(f.goal, .6, ground(f.goal.x, f.goal.z));
 }
-const brain = f => LEVELS[f.side !== player.side ? level : 'normal'];                 // the difficulty button only changes the other team
+const brain = f => LEVELS[(watching() ? f.team !== chosen : f.side !== player.side) ? level : 'normal'];                 // the difficulty button only changes the other team
 function updateBot(f, dt) {
   if ((f.think -= dt) <= 0) { f.think = rand(.18, .32); think(f); }   // thinking 4 times a second is plenty, and cheap
   const close = f.foe && alive(f.foe) && f.foe.pos.distanceTo(f.pos) < 2 && Math.abs(f.foe.feet - f.feet) < 1.2; f.weapon = close ? f.guns.length - 1 : f.main;   // right next to you? knife!
   const w = gunOf(f), B = brain(f); let look = f.goal, go = 1, strafe = f.dodge > 0 ? f.lean * 1.5 : 0;
   if (f.foe && !alive(f.foe)) f.foe = null;
   if (f.foe) {
-    look = f.foe.pos; const d = look.distanceTo(f.pos), keep = w.keep;
+    look = f.foe.pos; const d = look.distanceTo(f.pos), keep = w.keep * (f.push ? .6 : 1);
     go = d > keep + 3 ? .8 : d < keep - 3 ? -.6 : 0; strafe += f.lean * .8; if (w.melee) { go = d > 1.5 ? 1 : 0; strafe *= .3; } if (Math.random() < dt * .9) f.lean *= -1;
   }
   f.dodge -= dt;
   const dx = look.x - f.pos.x, dz = look.z - f.pos.z, dist = Math.hypot(dx, dz) || .01, nx = dx / dist, nz = dz / dist;
   if (!f.foe && dist < 1) go = 0;
   const m = Math.max(1, Math.hypot(go, strafe)), sp = f.foe && !w.melee ? 4.6 : 6.8, grip = 1 - Math.exp(-9 * dt);
-  f.vel.x += ((nx * go - nz * strafe) / m * sp - f.vel.x) * grip; f.vel.z += ((nz * go + nx * strafe) / m * sp - f.vel.z) * grip;
+  let wx = (nx * go - nz * strafe) / m * sp, wz = (nz * go + nx * strafe) / m * sp;
+  if (f.march) {                                                      // under orders: walk to the goal, whatever you are aiming at
+    const gx = f.goal.x - f.pos.x, gz = f.goal.z - f.pos.z, gd = Math.hypot(gx, gz) || .01, st = f.dodge > 0 ? f.lean * 1.5 : 0, k = gd > 1 ? (f.foe ? 5.6 : 6.8) / Math.hypot(1, st) : 0; wx = (gx - gz * st) / gd * k; wz = (gz + gx * st) / gd * k;
+  }
+  f.vel.x += (wx - f.vel.x) * grip; f.vel.z += (wz - f.vel.z) * grip;
   if (trainNear(f.pos.x) && !f.slow) {                                // bots get off the track, and wait for the train to pass
     const side = f.pos.z < 0 ? -1 : 1, off = Math.abs(f.pos.z); if (off < 2.3) f.vel.z = side * 7; else if (off < 4 && f.vel.z * side < 0) f.vel.z = 0;
   }
@@ -1672,6 +1687,85 @@ function updateToys(dt) {
 }
 
 /* ============================================================
+   COMMANDER MODE. You are an invisible force: no body, no gun, just
+   a flying eye and a voice. An ORDER is a small note pinned up for
+   the whole crew. Bots read it each time they think (about 4 times
+   a second), so you change what they WANT, and their normal brain
+   still does the walking, dodging and shooting.
+   ============================================================ */
+const ghost = { ghost: true, you: false, out: true, name: 'You', team: 0, side: 0, slot: 0, pos: V(), vel: V(), feet: 0, hp: 100, dead: 0, safe: 0, yaw: 0, kills: 0, deaths: 0, weapon: 0, guns: TEAMS[0].guns, ammo: [0, 0, 0, 0, 0], mag: [0, 0, 0, 0, 0] };
+const watching = () => !!MODES[mode].watch && !lobby && player.ghost;
+const ORDERS = {
+  attack: { key: 1, name: 'Attack!', says: ['Charge!', 'Go go go!', 'Get them!'] },
+  flank:  { key: 2, name: 'Flank them', says: ['Going around!', 'Sneaking round the side.', 'They won\'t see us coming.'] },
+  hold:   { key: 3, name: 'Hold here', says: ['Holding.', 'Nobody gets past us.', 'Digging in.'] },
+  back:   { key: 4, name: 'Fall back', says: ['Pulling back!', 'Run for it!', 'Retreat!'] },
+  free:   { key: 5, name: 'Your choice', says: ['We\'ll handle it.', 'Finally!', 'Okay, boss.'] },
+  go:     { name: 'Go there', says: ['On our way.', 'Moving!', 'Got it.'] },
+  hunt:   { name: 'Get that one', says: ['We see him!', 'He\'s ours.', 'Target spotted.'] },
+};
+/* ROCK, PAPER, SCISSORS. Without this, holding still was always best, and a game with one best answer is boring.
+     flank beats hold    (they are all looking the wrong way)
+     attack beats flank  (they have split up)
+     hold beats attack   (they run straight at you) */
+const PLAN = { attack: 'attack', hunt: 'attack', flank: 'flank', hold: 'hold', back: 'hold', go: 'hold' }, BEATS = { flank: 'hold', attack: 'flank', hold: 'attack' }, EDGE = { flank: 1.65, attack: .98, hold: .8 };
+const planOf = team => orders[team] ? PLAN[orders[team].kind] : null;
+const edge = (by, f) => { const a = planOf(by.team), b = planOf(f.team); return a && b ? BEATS[a] === b ? EDGE[a] : BEATS[b] === a ? 1 / EDGE[b] : 1 : 1; };      // extra damage for the better plan, less for the worse one
+let orders = [], given = 0, touched = [], rivalWait = 0, clicked = false;
+const spotRing = new THREE.Group(); { const m = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .8, side: THREE.DoubleSide, depthWrite: false }); mesh(new THREE.RingGeometry(1.5, 1.8, 36).rotateX(-Math.PI / 2), m, 0, 0, 0, spotRing); mesh(new THREE.CylinderGeometry(.05, .05, 9, 6), m, 0, 4.5, 0, spotRing); spotRing.visible = false; scene.add(spotRing); spotRing.mat = m; }
+const crewOf = team => fighters.filter(f => f.team === team && !f.out), middle = list => { const p = V(); list.forEach(f => p.add(f.pos)); return list.length ? p.divideScalar(list.length) : p; };
+const homeOf = team => { const list = crews(), i = list.indexOf(team), a = list.length === 4 ? [0, 2, 1, 3][i] * Math.PI / 2 : i * Math.PI; return V(Math.sin(a), 0, Math.cos(a)).multiplyScalar(place.spawn - 3); };
+function startWatching() {
+  const f = player; f.you = false; Object.assign(ghost, { team: chosen, side: chosen, guns: TEAMS[chosen].guns, weapon: 0 }); player = ghost; orders = []; touched = []; given = 0; rivalWait = 8; spotRing.visible = false;
+  const h = homeOf(chosen); ghost.pos.set(h.x * 1.12, 17, h.z * 1.12); input.yaw = Math.atan2(h.x, h.z); input.pitch = -.42; clicked = true; barrelsHide(); drawOrders();
+}
+const barrelsHide = () => { for (const k in barrels) barrels[k].visible = false; };
+function radio(team, text) {
+  const row = document.createElement('div'), b = document.createElement('b'); b.className = 't' + team; b.textContent = TEAMS[team].name + ': '; row.append(b, text); $('feed').prepend(row); while ($('feed').children.length > 5) $('feed').lastChild.remove(); setTimeout(() => row.remove(), 5000);
+}
+function giveOrder(team, kind, extra = {}) {
+  const mine = crewOf(team).filter(alive), them = fighters.filter(f => !f.out && f.side !== team && alive(f));
+  orders[team] = kind === 'free' ? null : { kind, spot: kind === 'back' ? homeOf(team) : middle(mine), from: middle(mine), at: middle(them), ...extra };
+  crewOf(team).forEach(f => { f.stage = 0; f.age = 0; f.think = rand(0, .25); f.march = f.posted = f.push = false; });
+  const says = ORDERS[kind].says; radio(team, says[Math.floor(rand(0, says.length))]);
+}
+function command(kind, extra) { given++; touched[ghost.team] = true; giveOrder(ghost.team, kind, extra); say('', TEAMS[ghost.team].name + ': ' + ORDERS[kind].name, 1.4); play(kind === 'back' ? 'click' : 'pickup'); drawOrders(); }
+function switchCrew() { const list = crews(); ghost.team = ghost.side = list[(list.indexOf(ghost.team) + 1) % list.length]; say('', 'Now commanding the ' + TEAMS[ghost.team].name, 1.6); play('click'); drawOrders(); drawHud(); }
+function pointOrder() {                                                // click: what are you looking at? An enemy means "get him", the ground means "go there"
+  camera.updateMatrixWorld(); ray.origin.copy(camera.position); camera.getWorldDirection(ray.direction); const d = wallDistance(ray, 200), hit = firstHit(d, ghost.side);
+  if (hit.who) return command('hunt', { target: hit.who }); if (d >= 199) return;
+  const p = V(); ray.at(d, p); p.y = 0; const r = Math.hypot(p.x, p.z); if (r > ARENA - 3) p.multiplyScalar((ARENA - 3) / r); command('go', { spot: p });
+}
+/* A bot reads the order and turns it into a goal. march = walk there even while shooting,
+   posted = stay near this spot, push = fight from closer than usual. */
+function obey(f, o) {
+  const them = fighters.filter(e => !e.out && e.side !== f.side && alive(e)); f.age += .25; f.march = f.posted = f.push = false; if (!them.length) return;
+  const near = () => them.reduce((a, b) => a.pos.distanceTo(f.pos) < b.pos.distanceTo(f.pos) ? a : b), inside = p => { const r = Math.hypot(p.x, p.z); if (r > ARENA - 4) p.multiplyScalar((ARENA - 4) / r); pushOut(p, .6, ground(p.x, p.z)); p.y = 0; return p; };
+  if (o.kind === 'flank' && f.stage < 2) {                             // half the crew goes left and half goes right, then they come in from behind
+    const line = o.at.clone().sub(o.from).setY(0).normalize(), side = f.slot % 2 ? 1 : -1, wide = Math.min(20, ARENA * .52), goal = o.at.clone();
+    if (f.stage === 0) goal.addScaledVector(line, -4).add(V(-line.z * side * wide, 0, line.x * side * wide)); else goal.addScaledVector(line, 7).add(V(-line.z * side * 6, 0, line.x * side * 6));
+    f.goal.copy(inside(goal)); f.march = true; if (f.goal.distanceTo(f.pos) < 4.5 || f.age > (f.stage ? 5 : 11)) { f.stage++; f.age = 0; } return;
+  }
+  if (o.kind === 'attack' || o.kind === 'flank') { f.push = true; f.goal.copy(near().pos).setY(0); return; }
+  if (o.kind === 'hunt') { if (!alive(o.target)) { orders[f.team] = null; if (f.team === ghost.team) { radio(f.team, 'Got him!'); drawOrders(); } return; } f.push = true; f.goal.copy(o.target.pos).setY(0); if (canSee(f, o.target)) f.foe = o.target; else f.march = true; return; }
+  const a = f.slot * 1.257, post = inside(o.spot.clone().add(V(Math.cos(a) * 2.6, 0, Math.sin(a) * 2.6))), away = post.distanceTo(f.pos); f.goal.copy(post); f.march = away > (f.foe ? 5 : 1.4); f.posted = away < 6;      // go, hold and fall back all mean: be at this spot
+}
+function updateGhost(dt) {
+  const k = input.keys, on = (...c) => c.some(x => k.has(x)) ? 1 : 0; gun.visible = false; $('scope').hidden = true; if (camera.fov !== 75) { camera.fov = 75; camera.updateProjectionMatrix(); }
+  camera.rotation.set(input.pitch, input.yaw, 0); const fly = V(on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft') + input.stickX, 0, on('KeyS', 'ArrowDown') - on('KeyW', 'ArrowUp') + input.stickY); if (fly.length() > 1) fly.normalize();
+  fly.applyQuaternion(camera.quaternion); fly.y += on('Space') - on('KeyC', 'ControlLeft'); ghost.vel.lerp(fly.multiplyScalar(on('ShiftLeft', 'ShiftRight') ? 30 : 15), 1 - Math.exp(-7 * dt)); ghost.pos.addScaledVector(ghost.vel, dt);
+  const r = Math.hypot(ghost.pos.x, ghost.pos.z), max = ARENA + 8; if (r > max) { ghost.pos.x *= max / r; ghost.pos.z *= max / r; } ghost.pos.y = clamp(ghost.pos.y, ground(ghost.pos.x, ghost.pos.z) + 1.2, 42);
+  const sh = calm ? 0 : shake * .5; camera.position.copy(ghost.pos).add(_d.set(rand(-sh, sh), rand(-sh, sh), 0)); camera.updateMatrixWorld();
+  if (input.fire && !clicked) pointOrder(); clicked = input.fire;
+  if ((rivalWait -= dt) <= 0) { rivalWait = rand(13, 19); for (const t of crews()) if (!touched[t] && t !== ghost.team) { const plan = planOf(ghost.team), counter = plan && Object.keys(BEATS).find(k => BEATS[k] === plan); giveOrder(t, counter && Math.random() < .6 ? counter : ['attack', 'flank', 'hold'][Math.floor(rand(0, 3))]); } }        // a crew you never command has its own boss, who often picks the plan that beats yours
+  const o = orders[ghost.team]; spotRing.visible = !!o; if (o) { const p = o.kind === 'hunt' ? o.target.pos : o.kind === 'attack' || o.kind === 'flank' ? middle(fighters.filter(f => !f.out && f.side !== ghost.side && alive(f))) : o.spot; spotRing.position.set(p.x, ground(p.x, p.z) + .15, p.z); spotRing.rotation.y += dt; spotRing.mat.color.set(o.kind === 'hunt' || o.kind === 'attack' || o.kind === 'flank' ? 0xff5a45 : TEAMS[ghost.team].light); }
+}
+function drawOrders() {
+  const now = orders[ghost.team] ? orders[ghost.team].kind : 'free'; $('orders').innerHTML = `<b class="t${ghost.team}">${CRESTS[ghost.team]}${TEAMS[ghost.team].name}</b>` + Object.entries(ORDERS).filter(([, o]) => o.key).map(([id, o]) => `<button data-order="${id}" class="${id === now ? 'on' : ''}"><kbd>${o.key}</kbd>${o.name}</button>`).join('') + '<small>Flank beats Hold. Hold beats Attack. Attack beats Flank.<br>Fly: WASD, Space up, C down. Click the ground to send them, or an enemy to hunt him. Tab swaps crew.</small>';
+  if (now === 'go' || now === 'hunt') $('orders').querySelector('small').textContent = 'Now: ' + ORDERS[now].name + '. Tab swaps crew.';
+}
+
+/* ============================================================
    12. THE MATCH: rules, score, HUD and menus
    ============================================================ */
 const teamScore = Array(20).fill(0);                                  // one score for each side
@@ -1679,7 +1773,7 @@ let wins = 0, sayLeft = 0, markLeft = 0, hurtLeft = 0;
 try { wins = +localStorage.getItem('rustmoon-wins') || 0; } catch {}
 let lobby = false;
 function enterLobby() {                                               // the hideout: your crew by the fire, and a gate for every map
-  lobby = true; loadMap('hideout'); scatterLoot(); buildToys(); joinTeam(chosen); shots.forEach(s => scene.remove(s.mesh)); shots.length = 0; hurtLeft = 0; $('feed').innerHTML = '';
+  lobby = true; spotRing.visible = false; loadMap('hideout'); scatterLoot(); buildToys(); joinTeam(chosen); shots.forEach(s => scene.remove(s.mesh)); shots.length = 0; hurtLeft = 0; $('feed').innerHTML = '';
   for (const f of fighters) {
     respawn(f); f.safe = 0; f.out = f.team !== chosen; if (f.out) { f.pos.set(999, 0, 999); continue; }
     if (f.you) { f.pos.set(0, 0, 8.5); input.yaw = 0; } else if (f.slot === 1) f.pos.set(0, 0, 26); else { const a = 2.2 + f.slot * 1.05; f.pos.set(-4 + Math.cos(a) * 2.3, 0, 2 + Math.sin(a) * 2.3); f.yaw = Math.atan2(f.pos.x + 4, f.pos.z - 2); f.pitch = -.35; }
@@ -1713,6 +1807,7 @@ const CRESTS = [
   '<svg viewBox="0 0 24 24"><path fill="#b48be6" d="M2 9c4-6 11-7 15-3l5 3-5 1c-1 6-5 9-9 9l-5 3 2-5c-3-2-4-5-3-8z"/><circle cx="14.500" cy="8" r="1.400" fill="#1c1922"/></svg>',
 ];
 function drawHud() {
+  const boss = watching(); $('bl').hidden = $('br').hidden = $('tl').hidden = boss; $('orders').hidden = !boss;
   const hp = Math.max(0, Math.ceil(player.hp)), a = player.ammo[player.weapon];
   $('spare').textContent = reloading ? 'reloading' : '/ ' + (a === Infinity ? '∞' : a);
   $('hp').textContent = hp; $('hpbar').style.width = hp + '%'; $('bl').className = hp < 35 ? 'low' : '';
@@ -1725,7 +1820,7 @@ function drawHud() {
 }
 function updateHud(dt) {
   if ((sayLeft -= dt) <= 0) $('say').style.opacity = 0;
-  $('mark').style.opacity = (markLeft -= dt) > 0 ? 1 : 0; $('cross').hidden = !alive(player);
+  $('mark').style.opacity = (markLeft -= dt) > 0 ? 1 : 0; $('cross').hidden = !alive(player) && !watching();
   hurtLeft = Math.max(0, hurtLeft - dt * 1.6); $('hurt').style.opacity = hurtLeft * .8; $('from').style.opacity = hurtLeft;
 }
 function hurtFrom(source) {                                           // turn the red arc towards whoever hit you
@@ -1741,22 +1836,23 @@ function endMatch(winner) {
   if (winner === player.side) { wins++; try { localStorage.setItem('rustmoon-wins', wins); } catch {} }
   const top = fighters.filter(f => !f.out).sort((a, b) => b.kills - a.kills)[0];
   const teams = !MODES[mode].alone, who = teams ? TEAMS[winner].name : nameOf(winner), many = teams || mode === 'duos' || who === 'You';
-  menu(who + (many ? ' win' : ' wins') + (winner === player.side ? '!' : ''), (teams ? crews().map(t => `${TEAMS[t].name} ${teamScore[t]}`).join(', ') + '. ' : `${mode === 'duos' ? 'Your pair' : 'You'} scored ${teamScore[player.side]}. `) + `You made ${player.kills} takedowns and were knocked out ${player.deaths} times. ${top.you ? 'You were the top player!' : top.name + ' was the top player with ' + top.kills + '.'} Matches won: ${wins}.`, 'Play again');
+  menu(who + (many ? ' win' : ' wins') + (winner === player.side ? '!' : ''), (teams ? crews().map(t => `${TEAMS[t].name} ${teamScore[t]}`).join(', ') + '. ' : `${mode === 'duos' ? 'Your pair' : 'You'} scored ${teamScore[player.side]}. `) + (player.ghost ? `You gave ${given} orders. ` : `You made ${player.kills} takedowns and were knocked out ${player.deaths} times. `) + `${top.you ? 'You were the top player!' : top.name + ' was the top player with ' + top.kills + '.'} Matches won: ${wins}.`, 'Play again');
 }
 function newMatch() {
-  joinTeam(chosen); nextHole = holes.count = 0;
+  joinTeam(chosen); nextHole = holes.count = 0; if (MODES[mode].watch) player.you = false;
   shots.forEach(s => scene.remove(s.mesh)); shots.length = 0; while (stuck.length) scene.remove(stuck.pop()); supplies.forEach(s => s.wait = 0); teamScore.fill(0); hurtLeft = 0; scatterLoot(); $('feed').innerHTML = '';
-  fighters.forEach(f => { f.kills = f.deaths = 0; if (inPlay(f)) return respawn(f); endDoll(f); f.out = true; f.dead = 0; f.foe = null; f.pos.set(999, 0, 999); }); say(place.name, `${MODES[mode].name}. First to ${MODES[mode].goal} wins`, 2.4); play('wave'); drawHud();
+  fighters.forEach(f => { f.kills = f.deaths = 0; if (inPlay(f)) return respawn(f); endDoll(f); f.out = true; f.dead = 0; f.foe = null; f.pos.set(999, 0, 999); }); spotRing.visible = false; if (MODES[mode].watch) startWatching(); say(place.name, `${MODES[mode].name}. First to ${MODES[mode].goal} wins`, 2.4); play('wave'); drawHud();
 }
 function choices(id, pick) {                                            // a row of buttons where exactly one is on
   const all = [...document.querySelectorAll('#' + id + ' button')]; all.forEach(b => b.onclick = () => { all.forEach(x => x.setAttribute('aria-pressed', x === b)); pick(b.dataset.v); });
 }
-const showGuns = () => { $('loadout').textContent = MODES[mode].find ? 'Knife, and whatever you find' : TEAMS[chosen].guns.map(w => w.name).join(', '); };
+const showGuns = () => { $('loadout').textContent = MODES[mode].watch ? 'None. You give the orders!' : MODES[mode].find ? 'Knife, and whatever you find' : TEAMS[chosen].guns.map(w => w.name).join(', '); };
 choices('modes', v => { mode = v; $('blurb').textContent = MODES[v].about; showGuns(); });
 choices('levels', v => level = v); choices('blood', v => { blood = v === 'on'; if (!blood) fighters.forEach(cleanUp); }); choices('teams', v => { chosen = +v; showGuns(); if (state === 'menu') lineUp(); }); showGuns();
 function begin(start) { startAudio(); state = 'play'; start(); $('menu').hidden = true; $('hud').hidden = false; $('touch').hidden = !touch; $('go').blur(); grabMouse(); }
 $('go').onclick = () => begin(state === 'menu' ? mode === 'quick' ? () => startMatch(MATCH_MAPS[Math.floor(rand(0, MATCH_MAPS.length))]) : enterLobby : state === 'over' ? () => startMatch(placeKey) : () => {});      // first time: go to the hideout
 $('maps').onclick = () => begin(enterLobby);
+$('orders').addEventListener('click', e => { const b = e.target.closest('button'); if (b && watching()) command(b.dataset.order); });
 
 /* ============================================================
    13. THE GAME LOOP: about 60 times a second, move everything a
