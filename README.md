@@ -2,13 +2,18 @@
 
 A 3D outlaw shooter that runs in the browser. The whole game is in one file, `index.html`. It needs an internet connection, because the 3D library (three.js) and the fonts load from the web.
 
-## Modes
-- **Team Battle:** Skulls against Vipers, first team to 25
-- **Quick Play:** start with a knife and find guns, including six special ones
-- **Duos:** five pairs, first to 12
-- **Solo:** every man for himself, first to 8
+## Crews
+Skulls, Vipers, Wolves and Ravens. Each has its own outfit, four guns and a knife.
 
-The hideout has gates to four maps, a shooting range, a gun wall, a jump course, football and a training dummy.
+## Modes
+- **Team Battle:** your crew against its rival, first to 25
+- **Gang War:** all four crews at once, first to 20
+- **Quick Play:** start with a knife and find guns, including six special ones, first to 25
+- **Duos:** five pairs, first to 12
+- **Solo:** twelve players, every man for himself, first to 8
+
+## Maps
+Rust Yard, Frost Pass, Hill Farm, Night Blocks, Jungle Temple, Train Canyon, Pirate Beach and Moon Base (low gravity). The hideout has a gate to each one, plus a shooting range, a gun wall, a jump course, football and a training dummy.
 
 ## Controls
 | Key | What it does |
@@ -22,7 +27,7 @@ The hideout has gates to four maps, a shooting range, a gun wall, a jump course,
 | Esc | Pause |
 
 ## How the code is organised
-`index.html` has numbered sections. Most changes start in section 1, where the modes and guns are listed.
+`index.html` has numbered sections. Most changes start in section 1, where the modes and guns are listed. Maps are lists of hills, boxes and ramps in section 3.
 
 ## Search engines
 The page has a `noindex` tag, which asks search engines not to list it. Keep that line when you update the game.
