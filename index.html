@@ -25,7 +25,7 @@ h1,h2,.num{font-family:"Big Shoulders Display",Impact,sans-serif;font-weight:900
 .hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 2px 0 #2b132699}
 .hud>div{position:absolute}
 #tl{left:20px;top:16px}#tr{right:20px;top:16px;text-align:right}.score{left:50%;top:12px;transform:translateX(-50%);display:flex;gap:6px;text-align:center}
-.score svg{width:20px;height:20px;vertical-align:-4px;margin-right:5px}.score>div{min-width:104px;padding-inline:10px!important;padding:4px 0 6px;background:#2b1326b0;border-radius:4px}.t0{color:#fff0d2}.t1{color:#b9d673}.t2{color:#a9d3f7}.t3{color:#d3b2f7}
+.score svg{width:20px;height:20px;vertical-align:-4px;margin-right:5px}.score>div{min-width:104px;padding-inline:10px!important;padding:4px 0 6px;background:#2b1326b0;border-radius:4px}.t0{color:#fff0d2}.t1{color:#b9d673}.t2{color:#a9d3f7}.t3{color:#d3b2f7}.t9{color:#ffb35c}
 #feed div{margin-bottom:4px;padding:2px 9px;border-radius:3px;background:#2b132680;width:fit-content;margin-left:auto;font-size:15px}#feed .me{background:#2b1326e0}
 @media(max-width:640px){.score svg{display:none}.score>div{min-width:78px!important;padding-inline:4px!important;font-size:14px}.score .num{font-size:32px!important}#tl,#tr{top:92px}}
 #bl{left:20px;bottom:18px;width:min(240px,42vw)}#br{right:20px;bottom:18px;text-align:right}
@@ -240,16 +240,14 @@ const MAPS = {
       mesh(box(6.6, .6, 6.6), paint(0x8f9078), 0, 6.8, 0, bits); mesh(new THREE.ConeGeometry(3.6, 1.8, 4), paint(0x7f806a), 0, 8, 0, bits).rotation.y = Math.PI / 4; mesh(new THREE.OctahedronGeometry(.42), glow(0x59f0c0), 0, 6, 0, lit);
       for (const [x, z] of spin4([[13, 13]])) { mesh(box(1.9, .35, 1.9), paint(0xa6a78d), x, 4.6, z, bits); mesh(new THREE.SphereGeometry(.6, 8, 6), paint(0x4f7a3a), x + .4, 4.9, z, bits).scale.y = .5; }
     } },
-  canyon: { name: 'Train Canyon', size: 41, spawn: 35, sky: ['#1d7fb0', '#4fabc9', '#a5d9dc', '#fbe6bd'], fog: 0xe9d3ae, far: 200, dirt: ['#d2a56c', '#c69860', '#dbb27c', '#b98a55'],
+  canyon: { name: 'Train Canyon', train: true, size: 41, spawn: 35, sky: ['#1d7fb0', '#4fabc9', '#a5d9dc', '#fbe6bd'], fog: 0xe9d3ae, far: 200, dirt: ['#d2a56c', '#c69860', '#dbb27c', '#b98a55'],
     hemi: [0xfff6e4, 0xa87a4c, .72], sun: [0xffeec4, .62, 35, 42, 22], disc: 0xfffbe2, rocks: [0xb9824f, 0xa87245, 0xc8935c], scenery: 'mesa', sceneryColor: 0xb8774a,
-    hills: [[-31, 9, 7, 2], [31, -9, 7, 2]], kits: [[0, 17, 5], [-28, -4], [28, 4], [0, -17, 5], [0, 5]],
-    boxes: [[-23.8, 0, 7, 2.4, 2.8, 0x8c2f2a, .8], [-14.2, 0, 7, 2.4, 2.8, 0x2f5a6b, .8], [-4.7, 0, 7, .5, 2.8, 0x6b4a30, .8], [4.8, 0, 7, 2.4, 2.8, 0xb98a3a, .8], [14.6, 0, 7.4, 2.4, 2.8, 0x2b2d34, .8],
+    hills: [[-31, 9, 7, 2], [31, -9, 7, 2]], kits: [[0, 17, 5], [-28, -4], [28, 4], [0, -17, 5], [0, 6.5]],
+    boxes: [[-2, 3.6, 13, 1.1, 2, 0x8a5f3a], [2, -3.6, 13, 1.1, 2, 0x8a5f3a], [-6, 4.1, .9, .9, .9, 0xc99a5a, 1.1], [6, -4.1, .9, .9, .9, 0xc99a5a, 1.1],
       ...[1, -1].flatMap(s => [[-18 * s, 17 * s, 12, 5, 9, 0xb9824f], [18 * s, 17 * s, 12, 5, 9, 0xa87245], [0, 17 * s, 24, .4, 3, 0x7a5636, 4.6], [-9 * s, 8 * s, 2, 1.4, 2, 0xc99a5a], [10 * s, 7 * s, 2, 1.4, 2, 0xc99a5a], [-3 * s, 27 * s, 6, 2.2, 1.6, 0xb9824f], [30 * s, 5 * s, 1.6, 2.2, 5, 0xb9824f], [30 * s, 17 * s, 2, 1.4, 2, 0xc99a5a], [-19 * s, 5.5 * s, 1.6, 1.3, 1.6, 0x7a5636]])],
-    ramps: [[-18, 26.5, 3.5, 5, 10, 'n', 0x8a5f3a], [18, -26.5, 3.5, 5, 10, 's', 0x8a5f3a], [7, 20.2, 10, 5, 2.4, 'e', 0x8a5f3a], [-7, -20.2, 10, 5, 2.4, 'w', 0x8a5f3a], [-4.7, 3.4, 2.6, 1.3, 4, 'n', 0x8a5f3a], [-4.7, -3.4, 2.6, 1.3, 4, 's', 0x8a5f3a]],
+    ramps: [[-18, 26.5, 3.5, 5, 10, 'n', 0x8a5f3a], [18, -26.5, 3.5, 5, 10, 's', 0x8a5f3a], [7, 20.2, 10, 5, 2.4, 'e', 0x8a5f3a], [-7, -20.2, 10, 5, 2.4, 'w', 0x8a5f3a], [-10, 3.6, 3, 1.1, 2, 'e', 0x8a5f3a], [6, 3.6, 3, 1.1, 2, 'w', 0x8a5f3a], [10, -3.6, 3, 1.1, 2, 'w', 0x8a5f3a], [-6, -3.6, 3, 1.1, 2, 'e', 0x8a5f3a]],
     extra({ bits, lit, tree }) {
-      for (let x = -40; x <= 40; x += 1.6) mesh(box(.35, .08, 3.2), paint(0x5b3b26), x, .04, 0, bits); for (const z of [-.9, .9]) mesh(box(82, .1, .1), paint(0x8b8f98), 0, .13, z, bits);                                                      // the tracks
-      for (const cx of [-23.8, -14.2, -4.7, 4.8, 14.6]) for (const dx of [-2.4, -1.3, 1.3, 2.4]) for (const z of [-1, 1]) mesh(new THREE.CylinderGeometry(.42, .42, .16, 14).rotateX(Math.PI / 2), paint(0x23242a), cx + dx, .5, z, bits);
-      mesh(new THREE.CylinderGeometry(.95, .95, 3.6, 16).rotateZ(Math.PI / 2), paint(0x33363f), 20.2, 1.9, 0, bits); mesh(new THREE.CylinderGeometry(.34, .22, 1.2, 12), paint(0x23242a), 21.2, 3.2, 0, bits); mesh(new THREE.SphereGeometry(.26, 12, 8), glow(0xfff0b8), 22.1, 2.1, 0, lit); mesh(new THREE.ConeGeometry(1.2, 1.3, 4).rotateZ(-Math.PI / 2), paint(0x8c2f2a), 22.3, .7, 0, bits); walls.push(new THREE.Box3(V(18.3, 0, -.95), V(22.3, 2.85, .95)));
+      for (let x = -46.4; x <= 46.4; x += 1.6) mesh(box(.35, .08, 3.2), paint(0x5b3b26), x, .04, 0, bits); for (const z of [-.9, .9]) mesh(box(94, .1, .1), paint(0x8b8f98), 0, .13, z, bits);                                                      // the tracks
       for (const s of [-1, 1]) for (const z of [15.6, 18.4]) { mesh(box(24, .07, .07), paint(0x5b3b26), 0, 5.8, z * s, bits); for (let x = -11; x <= 11; x += 2.2) mesh(box(.08, .85, .08), paint(0x5b3b26), x, 5.4, z * s, bits); }                                      // bridge railings
       [[-27, 27], [27, -27], [-34, -3], [34, 3], [9, 30], [-9, -30], [24, 27], [-24, -27], [-8, 13], [8, -13]].forEach(([x, z]) => tree(x, z, 'cactus'));
     } },
@@ -322,7 +320,7 @@ function groundPicture(colors, parent) {
   geo.computeVertexNormals(); mesh(geo, tex(wide), 0, 0, 0, parent); mesh(new THREE.PlaneGeometry(700, 700).rotateX(-Math.PI / 2), tex(700), 0, -.06, 0, parent).castShadow = false;
 }
 function loadMap(key) {
-  const M = place = MAPS[key]; placeKey = key; toys = null; ARENA = M.size; bumps = M.hills; walls.length = gates.length = 0; nextHole = holes.count = 0;
+  const M = place = MAPS[key]; placeKey = key; toys = train = null; ARENA = M.size; bumps = M.hills; walls.length = gates.length = 0; nextHole = holes.count = 0;
   if (world) { scene.remove(world); world.traverse(o => { if (o.geometry) { o.geometry.dispose(); if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); }   // give the old map's memory back
   world = new THREE.Group(); scene.add(world); const bits = new THREE.Group(), lit = new THREE.Group(), flat = new THREE.Group(); world.add(bits, lit, flat);
   scene.fog.color.set(M.fog); scene.fog.far = M.far; hemi.color.set(M.hemi[0]); hemi.groundColor.set(M.hemi[1]); hemi.intensity = M.hemi[2];
@@ -337,7 +335,7 @@ function loadMap(key) {
 
   // rocks round the edge, and big shapes far away
   const rock = new THREE.IcosahedronGeometry(1, 0), n = Math.round(ARENA * 2.05);
-  for (let i = 0; i < n; i++) { const a = i / n * 6.2832, r = ARENA + rand(2, 5), s = rand(1.6, 3.6), m = mesh(rock, paint(M.rocks[i % 3]), Math.cos(a) * r, s * .3, Math.sin(a) * r, bits); m.scale.set(s, s * rand(.7, 1.5), s); m.rotation.set(rand(0, 3), rand(0, 3), 0); }
+  for (let i = 0; i < n; i++) { const a = i / n * 6.2832, r = ARENA + rand(2, 5), s = rand(1.6, 3.6), z0 = Math.sin(a) * r; if (M.train && Math.abs(z0) < 6) continue; const m = mesh(rock, paint(M.rocks[i % 3]), Math.cos(a) * r, s * .3, z0, bits); m.scale.set(s, s * rand(.7, 1.5), s); m.rotation.set(rand(0, 3), rand(0, 3), 0); }
   for (let i = 0; i < 22; i++) {
     const a = i / 22 * 6.2832 + rand(0, .2), r = rand(95, 160), h = rand(12, 38), w = rand(12, 26), x = Math.cos(a) * r, z = Math.sin(a) * r, far = paint(M.sceneryColor);
     if (M.scenery === 'mesa') mesh(new THREE.CylinderGeometry(w * .72, w, h, 9), far, x, h / 2, z, bits);
@@ -371,6 +369,7 @@ function loadMap(key) {
   M.extra({ bits, lit, flat, tree, stars });
   glue(bits, paint(0xffffff, { vertexColors: true })); glue(lit, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }), true);      // hundreds of pieces become two
 
+  if (M.train) buildTrain();
   supplies.forEach((s, i) => { const k = M.kits[i]; s.off = !k; s.g.visible = !!k; s.wait = 0; if (k) s.g.position.set(k[0], ground(k[0], k[1]) + (k[2] || 0) + .75, k[1]); });
 }
 /* A gate: two posts and a painting of the map it leads to */
@@ -506,6 +505,7 @@ const SOUNDS = { // [from Hz, to Hz, seconds, wave, volume, noise volume]
   smg: [260, 80, .075, 'triangle', .2, .22], sawed: [95, 26, .42, 'triangle', .5, .6], sniper: [300, 30, .5, 'triangle', .45, .5], grenade: [190, 60, .16, 'sine', .4, .1],
   boom: [110, 28, .6, 'sine', .4, .4], hit: [1300, 900, .05, 'triangle', .12, 0], crit: [1500, 2600, .09, 'triangle', .16, 0],
   hurt: [190, 70, .22, 'sawtooth', .16, .12], pickup: [520, 1300, .2, 'triangle', .15, 0], wave: [160, 480, .5, 'triangle', .18, 0], empty: [200, 180, .05, 'square', .06, 0],
+  horn: [330, 322, 1.3, 'sawtooth', .13, .04], chug: [95, 45, .13, 'triangle', .22, .3],
   minigun: [190, 60, .06, 'triangle', .2, .24], crossbow: [420, 120, .12, 'triangle', .16, .1], akimbo: [310, 85, .1, 'triangle', .24, .24], throwing: [900, 260, .13, 'sine', .04, .16], whir: [140, 150, .09, 'sawtooth', .03, .03], thunk: [220, 90, .08, 'triangle', .16, .14],
   carbine: [210, 60, .1, 'triangle', .26, .28], burst: [240, 55, .1, 'triangle', .28, .3], lever: [260, 34, .38, 'triangle', .42, .45], pistol: [300, 80, .12, 'triangle', .28, .26], cannon: [170, 30, .34, 'triangle', .5, .5], auto: [340, 110, .07, 'triangle', .2, .2],
   knife: [700, 220, .14, 'sine', .04, .2], fang: [850, 260, .12, 'sine', .04, .2], stab: [240, 90, .12, 'triangle', .2, .3],
@@ -1127,7 +1127,7 @@ const eyeOf = f => V(f.pos.x, f.feet + 1.6, f.pos.z), chestOf = f => V(f.pos.x, 
 function farSpot(f) {                                                 // with enemies everywhere, try 14 random spots and keep the one furthest from trouble
   let best = -1; const p = V(), keep = V();
   for (let i = 0; i < 14; i++) {
-    const a = rand(0, 6.283), r = rand(.45, .86) * ARENA; p.set(Math.cos(a) * r, 0, Math.sin(a) * r); if (pushOut(p, .8, ground(p.x, p.z))) continue;
+    const a = rand(0, 6.283), r = rand(.45, .86) * ARENA; p.set(Math.cos(a) * r, 0, Math.sin(a) * r); if (place.train && Math.abs(p.z) < 4 || pushOut(p, .8, ground(p.x, p.z))) continue;
     const d = Math.min(...fighters.filter(o => o !== f && o.side !== f.side && alive(o)).map(o => o.pos.distanceTo(p)), 99); if (d > best) { best = d; keep.copy(p); }
   }
   f.pos.copy(keep);
@@ -1136,6 +1136,7 @@ function respawn(f) {
   const list = crews(), home = Math.max(0, list.indexOf(f.team)), turn = list.length === 4 ? [0, 2, 1, 3][home] * Math.PI / 2 : home * Math.PI;      // each crew starts on its own side of the map
   const lane = (f.slot - (MODES[mode].per - 1) / 2) * 3.4 + rand(-.8, .8), back = place.spawn + rand(-1, 1), c = Math.cos(turn), n = Math.sin(turn);
   f.pos.set(lane * c + back * n, 0, back * c - lane * n); f.vel.set(0, 0, 0); endDoll(f); f.out = false; equip(f);
+  if (place.train && Math.abs(f.pos.z) < 6) f.pos.z += f.pos.z < 0 ? -5.5 : 5.5;                                // don't start on the railway
   if (MODES[mode].alone && !lobby) farSpot(f); else for (let i = 0; i < 4; i++) pushOut(f.pos, .6, ground(f.pos.x, f.pos.z));
   f.yaw = Math.atan2(f.pos.x, f.pos.z); if (!MODES[mode].alone) f.yaw = turn; f.pitch = 0;
   Object.assign(f, { feet: ground(f.pos.x, f.pos.z), vy: 0, grounded: true, hp: 100, dead: 0, safe: 1.5, calmFor: 9, wait: .4, foe: null, think: 0, hot: 0, left: gunOf(f).mag, reload: 0 });
@@ -1290,7 +1291,7 @@ function fire(f, from, dir, w, spread, power) {
       if (bleeds) addBlood(hit.who, from, ray.direction, hit.crit);
       if (!hit.who.you || thirdPerson) burst(end, bleeds ? 0xb01020 : 0xd8c3a5, 4, 2, .05);
     } else if (toy) { if (f.you) toyShot(toy, w.damage, ray.direction); }
-    else if (hit.dist < 199) { burst(end, 0xd2704a, 2, 2.5, .07); addHole(end, normalAt(end), rand(.13, .18)); }
+    else if (hit.dist < 199) { const moving = carAt(end); burst(end, moving ? 0xffd58a : 0xd2704a, 2, 2.5, .07); if (!moving) addHole(end, normalAt(end), rand(.13, .18)); }      // a hole on the train would be left hanging in the air
   }
   hurt.forEach((d, who) => damage(who, d, f, dir.clone().multiplyScalar(Math.min(8, 2.5 + d * .05)).setY(1.2), crit));                        // add up the pellets, then apply once
   if (f.you && hurt.size) hitMarker(crit);
@@ -1356,7 +1357,7 @@ function land(s, p, hit) {                                             // a bolt
     if (s.owner.you) hitMarker(hit.crit); damage(f, s.w.damage * s.power * (hit.crit ? 2 : 1), s.owner, dir.multiplyScalar(6).setY(1.5), hit.crit); return;
   }
   if (hit.toy || s.life <= 0) { scene.remove(m); return; }
-  m.position.copy(p).addScaledVector(dir, s.w.flies === 'bolt' ? .02 : .06); burst(p, 0xd8b98a, 3, 2, .05); stuck.push(m); if (stuck.length > 40) scene.remove(stuck.shift());
+  m.position.copy(p).addScaledVector(dir, s.w.flies === 'bolt' ? .02 : .06); burst(p, 0xd8b98a, 3, 2, .05); const c = carAt(p); if (c) { c.g.updateMatrixWorld(true); c.g.attach(m); return; } stuck.push(m); if (stuck.length > 40) scene.remove(stuck.shift());
 }
 function updateShots(dt) {
   for (let i = shots.length - 1; i >= 0; i--) {                       // backwards, so removing one doesn't skip the next
@@ -1415,6 +1416,9 @@ function updateBot(f, dt) {
   if (!f.foe && dist < 1) go = 0;
   const m = Math.max(1, Math.hypot(go, strafe)), sp = f.foe && !w.melee ? 4.6 : 6.8, grip = 1 - Math.exp(-9 * dt);
   f.vel.x += ((nx * go - nz * strafe) / m * sp - f.vel.x) * grip; f.vel.z += ((nz * go + nx * strafe) / m * sp - f.vel.z) * grip;
+  if (trainNear(f.pos.x) && !f.slow) {                                // bots get off the track, and wait for the train to pass
+    const side = f.pos.z < 0 ? -1 : 1, off = Math.abs(f.pos.z); if (off < 2.3) f.vel.z = side * 7; else if (off < 4 && f.vel.z * side < 0) f.vel.z = 0;
+  }
   f.pos.addScaledVector(f.vel, dt);
   for (const o of fighters) if (o !== f && alive(o)) {                // don't stand inside each other
     const ox = f.pos.x - o.pos.x, oz = f.pos.z - o.pos.z, od = Math.hypot(ox, oz) || .01; if (od < .9) { f.pos.x += ox / od * (.9 - od) * .4; f.pos.z += oz / od * (.9 - od) * .4; }
@@ -1492,6 +1496,74 @@ function updateSupplies(dt) {
       KINDS[s.kind].use(f); s.wait = 15; if (f.you) { play('pickup'); say('', KINDS[s.kind].text, 1.2); drawHud(); } break;
     }
   }
+}
+
+/* ============================================================
+   THE TRAIN on Train Canyon. It has three jobs, one after another:
+     waiting  -> warning (horn and flashing lights) -> crossing
+   Each car is a picture plus a box in `walls`, like everything else.
+   The only difference is that these boxes move every frame.
+   ============================================================ */
+let train = null;
+const TRAIN = { speed: 17, warning: 4, rest: [13, 19], tunnel: 47 };   // metres a second, seconds of warning, seconds between trains, where the tunnels are
+function buildTrain() {
+  const group = new THREE.Group(); world.add(group); const T = train = { group, cars: [], x: 0, dir: 1, wait: 9, warned: false, running: false, chug: 0, puff: 0, smoke: [], lamps: [] };
+  const dark = paint(0x23242a), iron = paint(0x3a3d46), red = paint(0x9a2f2a), gold = paint(0xd9a92e), wood = paint(0x7a5636), skin = paint(0xffffff, { vertexColors: true }); let at = 0;
+  const car = (len, tall, draw) => {                                  // a car knows how far behind the front it is
+    const g = new THREE.Group(); g.position.x = -(at + len / 2); group.add(g); const put = (geo, mat, x, y, z) => mesh(geo, mat, x, y, z, g);
+    for (let i = 0; i < 4; i++) for (const z of [-1, 1]) put(new THREE.CylinderGeometry(.42, .42, .16, 14).rotateX(Math.PI / 2), dark, (i < 2 ? -1 : 1) * (len / 2 - 1.1) + (i % 2 ? .5 : -.5), .48, z);
+    put(box(len, .28, 2.5), dark, 0, .92, 0); put(box(1.3, .14, .2), iron, -len / 2 - .6, .8, 0); draw(put); glue(g, skin);
+    const wall = new THREE.Box3(V(-300, .1, -1.4), V(-299, tall, 1.4)); walls.push(wall); T.cars.push({ g, len, tall, wall, off: at + len / 2 }); at += len + 1.2;
+  };
+  car(8.6, 3.3, put => {                                              // engine: boiler, chimney, cab, cowcatcher
+    put(new THREE.CylinderGeometry(1, 1, 5.4, 18).rotateZ(Math.PI / 2), iron, 1.2, 2.1, 0); for (const x of [-.8, .9, 2.6]) put(new THREE.CylinderGeometry(1.04, 1.04, .12, 18).rotateZ(Math.PI / 2), gold, x, 2.1, 0); put(new THREE.CylinderGeometry(.42, .26, 1.1, 12), dark, 3.1, 3.5, 0); put(new THREE.SphereGeometry(.42, 12, 8), gold, 1.2, 3.05, 0);
+    put(box(2.7, 2.2, 2.7), red, -2.9, 2.1, 0); put(box(3.1, .18, 3), dark, -2.9, 3.28, 0); for (const z of [-1.36, 1.36]) put(box(1.1, .8, .05), paint(0xffe3a0), -2.9, 2.4, z); put(new THREE.ConeGeometry(1.35, 1.5, 4).rotateZ(-Math.PI / 2), red, 4.7, .75, 0); for (const z of [-1.1, 1.1]) put(box(3.4, .12, .1), gold, 1.4, .55, z);
+    mesh(new THREE.SphereGeometry(.28, 12, 8), glow(0xfff3bd), 4, 2.35, 0, T.cars.length ? group : group).position.x = -at - 8.6 / 2 + 4;
+  });
+  car(4.6, 2.3, put => { put(box(4.6, 1.2, 2.6), dark, 0, 1.6, 0); for (let i = 0; i < 9; i++) put(new THREE.IcosahedronGeometry(.42, 0), paint(0x17171b), -1.7 + (i % 5) * .85, 2.15, i < 5 ? -.5 : .55); });          // coal
+  car(8.5, 1.3, put => { put(box(8.5, .25, 2.8), wood, 0, 1.17, 0); for (const x of [-3.9, 3.9]) for (const z of [-1.3, 1.3]) put(box(.12, .4, .12), iron, x, 1.4, z); });                                                    // flat car: low enough to jump on
+  const boxcar = color => put => { put(box(7.4, 2.05, 2.8), paint(color), 0, 2.1, 0); put(box(7.6, .14, 3), dark, 0, 3.14, 0); for (const z of [-1.42, 1.42]) { put(box(1.7, 1.75, .06), paint(new THREE.Color(color).multiplyScalar(.7)), 0, 2.05, z); for (const x of [-3, -1.9, 1.9, 3]) put(box(.09, 2, .05), dark, x, 2.1, z); } };
+  car(7.4, 3.2, boxcar(0x2f6b78)); car(7.4, 3.2, boxcar(0xb98a3a));
+  car(5.6, 3.2, put => { put(box(4.4, 2, 2.7), red, 0, 2.1, 0); put(box(5.6, .14, 2.9), dark, 0, 3.14, 0); for (const z of [-1.38, 1.38]) for (const x of [-1.2, 1.2]) put(box(.8, .7, .05), paint(0xffe3a0), x, 2.4, z); });
+  T.length = at;
+  for (let i = 0; i < 16; i++) { const m = mesh(new THREE.IcosahedronGeometry(.5, 1), new THREE.MeshBasicMaterial({ color: 0xe6e0d6, transparent: true, opacity: 0, depthWrite: false }), 0, -5, 0, world); T.smoke.push({ m, life: 0 }); }
+  // tunnels in the rock, and warning lights
+  const rock = new THREE.Group(); world.add(rock);
+  for (const s of [-1, 1]) {
+    mesh(box(14, 15, 22), paint(0xb9824f), s * (TRAIN.tunnel + 7), 7, 0, rock); for (const [z, h, r] of [[-9, 6, 6], [9, 5, 6.5], [0, 14, 7], [-5, 12, 5], [6, 11, 5]]) mesh(new THREE.IcosahedronGeometry(r, 0), paint(0xa87245), s * (TRAIN.tunnel + 6), h, z, rock);
+    mesh(box(.5, 5.2, 4.6), paint(0x08070a), s * (TRAIN.tunnel - .1), 2.6, 0, rock); for (const z of [-2.7, 2.7]) mesh(box(1.1, 5.6, .8), wood, s * (TRAIN.tunnel - .5), 2.8, z, rock); mesh(box(1.1, .8, 6.6), wood, s * (TRAIN.tunnel - .5), 5.7, 0, rock);
+    for (const z of [-3.6, 3.6]) { mesh(box(.14, 3.2, .14), dark, s * 26, 1.6, z, rock); mesh(box(.1, .5, 1.1), dark, s * 26, 3, z, rock); for (const d of [-.32, .32]) { const l = mesh(new THREE.SphereGeometry(.19, 10, 8), glow(0x4a1512), s * 26, 3, z + d, world); T.lamps.push([l, d > 0]); } }
+  }
+  glue(rock, paint(0xffffff, { vertexColors: true })); placeTrain();
+}
+function placeTrain() {                                                // move the picture and every box to where the train is now
+  const T = train; T.group.position.x = T.x; T.group.rotation.y = T.dir > 0 ? 0 : Math.PI; T.group.visible = T.running;
+  for (const c of T.cars) { const x = T.running ? T.x - T.dir * c.off : -300; c.wall.min.x = x - c.len / 2; c.wall.max.x = x + c.len / 2; c.g.visible = Math.abs(x) < TRAIN.tunnel + c.len / 2; }
+}
+const carAt = p => train && train.running && train.cars.find(c => c.wall.distanceToPoint(p) < .06);                     // is this spot on the train?
+const trainNear = x => train && train.running && (x - train.x) * train.dir < 17 && (x - train.x) * train.dir > -train.length;   // about to arrive here, or going past right now
+function updateTrain(dt) {
+  const T = train, near = 1 / (1 + Math.max(0, Math.hypot(clamp(player.pos.x, Math.min(T.x, T.x - T.dir * T.length), Math.max(T.x, T.x - T.dir * T.length)) - player.pos.x, player.pos.z)) / 12), now = performance.now();
+  T.lamps.forEach(([l, odd]) => l.material.color.set((T.warned || T.running) && Math.floor(now / 280) % 2 === +odd ? 0xff3a28 : 0x4a1512));
+  for (const s of T.smoke) if (s.life > 0) { s.life -= dt; s.m.position.y += dt * 2.2; s.m.scale.setScalar(1 + (2.2 - s.life) * .9); s.m.material.opacity = Math.max(0, s.life / 2.2) * .55; }
+  if (!T.running) {
+    T.wait -= dt; if (T.wait < TRAIN.warning && !T.warned) { T.warned = true; play('horn', .8); say('', 'Train coming! Get off the track!', 2.6); }
+    if (T.wait > 0) return;
+    T.running = true; T.x = -T.dir * TRAIN.tunnel; play('horn', .6); for (const f of fighters) f.slow = Math.random() < .22;          // some bots don't look both ways
+  }
+  const move = T.dir * TRAIN.speed * dt;
+  for (const f of fighters) if (alive(f)) for (const c of T.cars) if (Math.abs(f.feet - c.tall) < .12 && Math.abs(f.pos.z) < 1.7 && f.pos.x > c.wall.min.x - .3 && f.pos.x < c.wall.max.x + .3) { f.pos.x += move; break; }   // standing on it? you ride along
+  T.x += move; placeTrain();
+  for (const f of fighters) if (alive(f) && Math.abs(f.pos.z) < 1.35) for (const c of T.cars) if (f.pos.x > c.wall.min.x - .35 && f.pos.x < c.wall.max.x + .35 && f.feet < c.tall - STEP) { runOver(f); break; }
+  if ((T.chug -= dt) <= 0) { T.chug = .17; play('chug', near); } if (near > .3) shake = Math.max(shake, near * .02);
+  if ((T.puff -= dt) <= 0) { T.puff = .13; const s = T.smoke.reduce((a, b) => a.life < b.life ? a : b); s.life = 2.2; s.m.position.set(T.x - T.dir * 1.2, 4.3, rand(-.2, .2)); if (Math.abs(T.x) > TRAIN.tunnel) s.life = 0; }
+  if (T.dir * T.x > TRAIN.tunnel + T.length + 2) { T.running = T.warned = false; T.dir *= -1; T.wait = rand(...TRAIN.rest); placeTrain(); }                 // next time it comes back the other way
+}
+function runOver(f) {
+  if (f.safe > 0) { f.pos.z = f.pos.z < 0 ? -1.95 : 1.95; return; }     // just came back? it only shoves you aside
+  f.hp = 0; f.dead = 3.5; f.deaths++; if (MODES[mode].find && f.guns.length > 1) dropLoot(f);
+  if (blood) burst(chestOf(f), 0xb01020, 8, 4, .06); startDoll(f, V(train.dir * 15, 6, (f.pos.z < 0 ? -1 : 1) * rand(3, 7)), false); play('stab', f.you ? 1 : .4); play('thunk', f.you ? 1 : .4);
+  feed({ team: 9, name: 'The train' }, f); if (f.you) { shake = .2; say('Hit by the train', '', 3.5); } drawHud();                   // nobody scores a point for this
 }
 
 /* ============================================================
@@ -1619,6 +1691,7 @@ function updateFighters(dt) {
   if (lobby) {
     player.wait -= dt; const g = gates.find(g => Math.abs(player.pos.x - g.x) < 1.1 && Math.abs(player.pos.z - g.z) < .5); if (g) startMatch(g.key); else updateToys(dt); return;
   }
+  if (train) updateTrain(dt);
   for (const f of fighters) {
     if (f.out) continue; if (state !== 'play') return;                                     // the match can end half way through this loop
     if (!alive(f)) { if ((f.dead -= dt) <= 0) respawn(f); continue; }
