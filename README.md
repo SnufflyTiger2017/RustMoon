@@ -10,7 +10,7 @@ Skulls, Vipers, Wolves and Ravens. Each has its own outfit, four guns and a knif
 - **Gang War:** all four crews at once, first to 20
 - **Quick Play:** start with a knife and find guns, including six special ones, first to 25
 - **Duos:** five pairs, first to 12
-- **Commander:** you are an invisible force. Fly over the battle and give a crew orders (1 to 5), click the ground to send them somewhere, or click an enemy to hunt him. Flank beats Hold, Hold beats Attack, Attack beats Flank. First to 25
+- **Commander:** you are an invisible force. Fly over the battle and give a crew orders (1 to 5), click the ground to send them somewhere, or click an enemy to hunt him. Press T to stop time: the world freezes, but you can still fly and give orders. Flank beats Hold, Hold beats Attack, Attack beats Flank. First to 25
 - **Solo:** twelve players, every man for himself, first to 8
 
 ## Maps
