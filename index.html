@@ -87,7 +87,7 @@ kbd{font:700 14px Barlow,sans-serif;background:#ffe9cf26;border-radius:3px;paddi
   <div class="row"><button id="go">Play</button><button id="maps" hidden>Choose a map</button></div>
   <div id="keys">
     <span><kbd>WASD</kbd>move</span><span><kbd>Mouse</kbd>aim and fire</span><span><kbd>Space</kbd>jump</span>
-    <span><kbd>Shift</kbd>sprint</span><span><kbd>R</kbd>reload</span><span><kbd>G</kbd>throw knife</span><span><kbd>Right mouse</kbd>zoom</span><span><kbd>1 to 5</kbd>or wheel, swap</span><span><kbd>V</kbd>see yourself</span><span><kbd>Esc</kbd>pause</span>
+    <span><kbd>Shift</kbd>sprint</span><span><kbd>R</kbd>reload</span><span><kbd>G</kbd>throw knife</span><span><kbd>Right mouse</kbd>zoom</span><span><kbd>1 to 5</kbd>or wheel, swap</span><span><kbd>V</kbd>see yourself</span><span><kbd>B</kbd>X-ray</span><span><kbd>Esc</kbd>pause</span>
   </div>
 </div>
 
@@ -417,7 +417,7 @@ function sprinkle(kind, many, M, parent) {
   it.full = n; it.count = Math.round(n * plenty); it.frustumCulled = false; it.receiveShadow = true; it.castShadow = !plant && kind !== 'shell'; parent.add(it); sprinkled.push(it);
 }
 function loadMap(key) {
-  const M = place = MAPS[key]; placeKey = key; toys = train = null; ARENA = M.size; bumps = M.hills; walls.length = gates.length = 0; nextHole = holes.count = sprinkled.length = 0;
+  const M = place = MAPS[key]; placeKey = key; toys = train = null; ARENA = M.size; bumps = M.hills; walls.length = gates.length = 0; nextHole = holes.count = sprinkled.length = 0; wipeStains();
   if (world) { scene.remove(world); world.traverse(o => { if (o.geometry) { o.geometry.dispose(); if (o.material.map) o.material.map.dispose(); o.material.dispose(); if (o.isInstancedMesh) o.dispose(); } }); }   // give the old map's memory back
   world = new THREE.Group(); scene.add(world); const bits = new THREE.Group(), lit = new THREE.Group(), flat = new THREE.Group(); world.add(bits, lit, flat);
   scene.fog.color.set(M.fog); scene.fog.far = M.far; hemi.color.set(M.hemi[0]); hemi.groundColor.set(M.hemi[1]); hemi.intensity = M.hemi[2];
@@ -550,6 +550,7 @@ addEventListener('keydown', e => {
   if (state === 'play' && ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   input.keys.add(e.code);
   if (state !== 'play') return;
+  if (e.code === 'KeyB') xray = !xray;
   if (watching()) {
     if (e.code === 'Tab' || e.code === 'KeyQ') { e.preventDefault(); switchCrew(); }
     const id = Object.keys(ORDERS).find(id => 'Digit' + ORDERS[id].key === e.code); if (id) command(id);
@@ -596,7 +597,7 @@ if (touch) {
   const hold = (id, down, up) => { $(id).onpointerdown = down; $(id).onpointerup = $(id).onpointercancel = up || null; };
   hold('bFire', () => input.fire = true, () => input.fire = false);
   hold('bJump', () => input.keys.add('Space'), () => input.keys.delete('Space'));
-  hold('bLoad', () => gunOf(player).melee ? throwKnife() : startReload());
+  hold('bLoad', () => player.dead > 0 ? xray = !xray : gunOf(player).melee ? throwKnife() : startReload());
   hold('bGun', () => watching() ? switchCrew() : pickWeapon((player.weapon + 1) % player.guns.length));
 }
 
@@ -613,7 +614,7 @@ const SOUNDS = { // [from Hz, to Hz, seconds, wave, volume, noise volume]
   minigun: [190, 60, .06, 'triangle', .2, .24], crossbow: [420, 120, .12, 'triangle', .16, .1], akimbo: [310, 85, .1, 'triangle', .24, .24], throwing: [900, 260, .13, 'sine', .04, .16], whir: [140, 150, .09, 'sawtooth', .03, .03], thunk: [220, 90, .08, 'triangle', .16, .14],
   carbine: [210, 60, .1, 'triangle', .26, .28], burst: [240, 55, .1, 'triangle', .28, .3], lever: [260, 34, .38, 'triangle', .42, .45], pistol: [300, 80, .12, 'triangle', .28, .26], cannon: [170, 30, .34, 'triangle', .5, .5], auto: [340, 110, .07, 'triangle', .2, .2],
   knife: [700, 220, .14, 'sine', .04, .2], fang: [850, 260, .12, 'sine', .04, .2], stab: [240, 90, .12, 'triangle', .2, .3],
-  magout: [340, 150, .09, 'square', .05, .12], magin: [180, 90, .1, 'square', .1, .2], rack: [420, 160, .12, 'sawtooth', .05, .24], shell: [900, 500, .06, 'triangle', .08, .14], click: [1100, 700, .03, 'square', .05, .08],
+  magout: [340, 150, .09, 'square', .05, .12], magin: [180, 90, .1, 'square', .1, .2], rack: [420, 160, .12, 'sawtooth', .05, .24], shell: [900, 500, .06, 'triangle', .08, .14], click: [1100, 700, .03, 'square', .05, .08], crack: [760, 130, .07, 'square', .12, .45], thud: [95, 38, .16, 'sine', .4, .18],
 };
 let audio, noise;
 function play(name, loud = 1) {
@@ -676,10 +677,6 @@ function blob(g, color, size, wobble, points = 22) {                   // a wonk
 }
 const flat = map => new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
 const holeMat = flat(drawMark(g => { blob(g, 'rgba(25,14,16,.35)', 52, .18); blob(g, 'rgba(25,14,16,.65)', 36, .2); blob(g, '#0a0607', 23, .12); }));
-const bloodMat = flat(drawMark(g => {
-  blob(g, '#9c0d18', 32, .22); blob(g, '#c4152a', 22, .2);
-  for (let i = 0; i < 11; i++) { const a = rand(0, 6.28), r = rand(36, 54); g.save(); g.translate(Math.cos(a) * r, Math.sin(a) * r); blob(g, '#9c0d18', rand(2.5, 7), .15, 10); g.restore(); }
-}));
 const HOLES = 500, holes = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), holeMat, HOLES), FRONT = V(0, 0, 1);
 holes.count = 0; holes.frustumCulled = false; scene.add(holes); let nextHole = 0;
 function addHole(p, normal, size) {
@@ -695,20 +692,6 @@ function normalAt(p) {                                                // which w
   }
   const e = .15; return n || V(ground(p.x - e, p.z) - ground(p.x + e, p.z), 2 * e, ground(p.x, p.z - e) - ground(p.x, p.z + e)).normalize();   // on a hill: compare the height on both sides
 }
-/* Blood sticks to the exact spot. We fire a second, more careful ray at the person's real
-   shape, then attach the mark to the body part it touched. It's now a CHILD of that part,
-   so when the head turns or the leg swings, the mark goes with it. */
-let blood = true; const caster = new THREE.Raycaster();
-function addBlood(f, from, dir, headHit) {
-  const parts = headHit ? [f.head] : f.flesh.filter(p => p !== f.head); f.mesh.updateMatrixWorld(true);
-  const look = d => { caster.set(from, d); return caster.intersectObjects(parts.map(p => p.glued))[0]; };
-  const hit = look(dir) || look((headHit ? f.head.getWorldPosition(V()) : V(f.pos.x, f.feet + 1.15, f.pos.z)).sub(from).normalize()); if (!hit) return;
-  const part = parts.find(p => p.glued === hit.object); let m = f.marks.length < 12 ? null : f.marks.shift();
-  if (!m) m = new THREE.Mesh(holes.geometry, bloodMat);
-  part.add(m); f.marks.push(m); m.position.copy(part.worldToLocal(hit.point)).addScaledVector(hit.face.normal, .014);
-  m.quaternion.setFromUnitVectors(FRONT, hit.face.normal); m.rotateZ(rand(0, 6.28)); m.scale.setScalar(rand(.17, .25));
-}
-function cleanUp(f) { f.marks.forEach(m => m.parent.remove(m)); f.marks.length = 0; }
 const flash = new THREE.PointLight(0xffffff, 0, 16); scene.add(flash);
 const muzzleFlash = new THREE.Group(); let flashLeft = 0; muzzleFlash.visible = false;
 for (let i = 0; i < 3; i++) { const m = mesh(new THREE.OctahedronGeometry(.07), glow([0xfff3c4, 0xffc04d, 0xff8a2b][i]), 0, 0, -.05 * i, muzzleFlash); m.scale.set(i === 1 ? 1.9 : .6, i === 2 ? 1.9 : .6, i ? .6 : 2.2); }
@@ -1181,6 +1164,43 @@ function pose(g, keys, t, isHand) {
   const swaps = g.type === 'loaded' || g.type === 'empty';                // things that show only when the gun is loaded, or only when it's empty
   g.visible = g.type === 'ghost' || (swaps && keys) ? !!(t >= (b[0] || 0) ? b : a)[7] : swaps ? player.mag[player.weapon] > 0 === (g.type === 'loaded') : true;
 }
+/* BLOOD soaks into the clothes. It isn't a sticker: each hit is remembered as a spot on the body, and the
+   clothes' own shader paints around it. So it follows every fold, spreads out slowly, runs downwards,
+   and shines because it's wet. Eight spots each; a ninth one replaces the oldest. */
+let blood = true; const caster = new THREE.Raycaster(), SPOTS = 8;
+const tagged = (geo, i) => { geo.setAttribute('part', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count).fill(i), 1)); return geo; };      // every corner knows which body part it belongs to
+function soakable(mat, wounds, woundPart) {
+  mat.onBeforeCompile = s => {
+    s.uniforms.wounds = { value: wounds }; s.uniforms.woundPart = { value: woundPart }; s.vertexShader = 'attribute float part; varying float vPart; varying vec3 vAt;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position; vPart = part;');
+    s.fragmentShader = 'uniform vec4 wounds[8]; uniform float woundPart[8]; varying float vPart; varying vec3 vAt;\n' + NOISE_GLSL + s.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      float wet = 0., deep = 0.; for (int i = 0; i < 8; i++) { vec4 w = wounds[i]; if (w.w < .001 || abs(woundPart[i] - vPart) > .5) continue; vec3 q = vAt - w.xyz; float r = length(q); if (r > w.w * 4.) continue;
+        float below = max(0., -q.y), cloth = cloudy(vAt * 60. + w.xyz * 90.) * .6 + cloudy(vAt * 210.) * .4, runs = cloudy(vec3(vAt.x * 120., vAt.y * 6., vAt.z * 120.)); if (q.y < 0.) q.y *= .5;
+        float d = length(q) / w.w + (cloth - .5) * .85 - smoothstep(0., .04, below) * (runs - .42) * 1.1;
+        wet = max(wet, smoothstep(1., .7, d)); deep = max(deep, smoothstep(.75, .1, d)); wet = max(wet, smoothstep(.74, .8, cloudy(vAt * 170. + float(i) * 7.)) * smoothstep(2.4, 1.1, r / w.w)); deep = max(deep, 1.6 * smoothstep(.0075, .004, r)); }
+      diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.36, .018, .022), vec3(.13, .004, .008), min(deep, 1.)) * (1. - max(0., deep - 1.) * .8), wet * .94); roughnessFactor = mix(roughnessFactor, .27, wet * (.45 + .55 * min(deep, 1.)));`);
+  }; mat.customProgramCacheKey = () => 'soak'; return mat;
+}
+function addBlood(f, from, dir, headHit, size = 1) {
+  const parts = headHit ? [f.head] : f.flesh.filter(p => p !== f.head); f.mesh.updateMatrixWorld(true);
+  const look = d => { caster.set(from, d); return caster.intersectObjects(parts.map(p => p.glued))[0]; };
+  const hit = look(dir) || look((headHit ? f.head.getWorldPosition(V()) : V(f.pos.x, f.feet + 1.15, f.pos.z)).sub(from).normalize()); if (!hit) return;
+  const part = parts.find(p => p.glued === hit.object), i = f.nextWound++ % SPOTS, p = part.worldToLocal(hit.point.clone()); f.woundPart[i] = f.flesh.indexOf(part); f.spread[i] = rand(.045, .066) * size * (headHit ? .7 : 1); f.wounds[i].set(p.x, p.y, p.z, f.spread[i] * .35);
+  for (let k = 0; k < 2; k++) addStain(hit.point.clone().addScaledVector(dir, rand(.3, 1.7)).add(V(rand(-.3, .3), 0, rand(-.3, .3))), rand(.07, .2), 0);       // a few drops land behind
+}
+/* drops and puddles on the floor: one flat shape, drawn many times (instancing again) */
+const STAINS = 160, stainMat = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.translate(128, 128); const drop = (x, y, r, w, n) => { g.save(); g.translate(x, y); blob(g, '#fff', r, w, n); g.restore(); };
+  for (let k = 0; k < 26; k++) { const a = k * 2.4, r = Math.sqrt(k / 26) * 62; drop(Math.cos(a) * r, Math.sin(a) * r, rand(14, 30), .1, 26); } for (let k = 0; k < 34; k++) { const a = rand(0, 6.28), r = rand(84, 118); drop(Math.cos(a) * r, Math.sin(a) * r, rand(1, 6), .12, 14); }
+  const px = g.getImageData(0, 0, 256, 256); for (let i = 0; i < 65536; i++) { const x = i % 256 - 128, y = (i >> 8) - 128, d = Math.hypot(x, y) / 100, a = px.data[i * 4 + 3], k = Math.min(1, d); px.data[i * 4] = 30 + k * 26; px.data[i * 4 + 1] = 3; px.data[i * 4 + 2] = 5 + k * 3; px.data[i * 4 + 3] = a * (.96 - k * .14); } g.putImageData(px, 0, 0);
+  return new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, roughness: .22, envMap: shine, envMapIntensity: .5, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+})(), stainMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), stainMat, STAINS), stains = Array.from({ length: STAINS }, () => ({ size: 0, now: 0, secs: 0, at: V(), turn: new THREE.Quaternion() })); let nextStain = 0;
+stainMesh.frustumCulled = false; stainMesh.receiveShadow = true; scene.add(stainMesh); const hideStain = new THREE.Matrix4().makeScale(0, 0, 0); for (let i = 0; i < STAINS; i++) stainMesh.setMatrixAt(i, hideStain);
+function addStain(p, size, secs) {                                     // secs = how long it takes to spread
+  const y = floorUnder(p, p.y + .2), i = nextStain++ % STAINS, s = stains[i]; if (p.y - y > 6) return; s.at.set(p.x, y, p.z); const n = normalAt(s.at); s.at.addScaledVector(n, .018); s.turn.setFromUnitVectors(FRONT, n).multiply(new THREE.Quaternion().setFromAxisAngle(FRONT, rand(0, 6.28))); s.size = size; s.secs = secs; s.now = secs ? size * .12 : size; s.fresh = true;
+}
+function updateStains(dt) { let any = false; stains.forEach((s, i) => { if (!s.fresh) return; any = true; if (s.secs) s.now += (s.size - s.now) * (1 - Math.exp(-dt * 3 / s.secs)); if (!s.secs || s.size - s.now < .004) s.fresh = false; stainMesh.setMatrixAt(i, _m.compose(s.at, s.turn, dummy.scale.setScalar(s.now))); }); if (any) stainMesh.instanceMatrix.needsUpdate = true; }
+function wipeStains() { stains.forEach((s, i) => { s.fresh = false; stainMesh.setMatrixAt(i, hideStain); }); stainMesh.instanceMatrix.needsUpdate = true; }
+function cleanUp(f) { f.marks.forEach(m => m.parent.remove(m)); f.marks.length = 0; f.wounds.forEach(w => w.set(0, 0, 0, 0)); }
 /* ============================================================
    PEOPLE. Every part of a person is a SHEET bent into a shape. A
    sheet is a grid of points, and one little function says where
@@ -1401,12 +1421,12 @@ function emblemOf(team) {
 const weave = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) { const v = 150 + 34 * Math.sin(x * 1.5708) * (y % 4 < 2 ? 1 : -1) + rand(-26, 26); g.fillStyle = `rgb(${v | 0},${v | 0},${v | 0})`; g.fillRect(x, y, 1, 1); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; })();
 const PARTS = ['body', 'head', 'arm0', 'arm1', 'fore0', 'fore1', 'hand0', 'hand1', 'leg0', 'leg1', 'shin0', 'shin1'], PALM = V(-.1, -.03, .33), ARM = [.31, .3];      // where the right hand goes, and how long each half of an arm is
 function buildPerson(team, slot) {
-  const G = {}; PARTS.forEach(k => G[k] = new THREE.Group()); const arms = new THREE.Group(), body = G.body, skin = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .82, bumpMap: weave, bumpScale: .0006, side: THREE.DoubleSide });
+  const G = {}; PARTS.forEach(k => G[k] = new THREE.Group()); const arms = new THREE.Group(), body = G.body, skin = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .82, bumpMap: weave, bumpScale: .0006, side: THREE.DoubleSide }), wounds = Array.from({ length: SPOTS }, () => new THREE.Vector4()), woundPart = new Array(SPOTS).fill(0); soakable(skin, wounds, woundPart);
   G.head.position.set(0, 1.645, .012); arms.position.y = 1.4; body.add(G.head, arms, G.leg0, G.leg1); for (const i of [0, 1]) { const s = i ? 1 : -1; G['leg' + i].position.set(s * .092, .85, 0); G['shin' + i].position.y = -.45; G['leg' + i].add(G['shin' + i]); G['arm' + i].position.set(s * .205 * LOOKS[slot].wide, -.02, -.01); G['fore' + i].position.y = -ARM[0]; G['arm' + i].add(G['fore' + i]); arms.add(G['arm' + i], G['hand' + i]); }      // hinges at the hips, knees, shoulders and elbows
-  const simple = sculptPerson(team, slot, 0); for (const k of PARTS) G[k].glued = mesh(simple[k].geometry(), skin, 0, 0, 0, G[k]);
-  const J = simple.rings, badge = new Clay(1); badge.sheet(18, 18, 0xffffff, (u, v) => { const x = (u - .5) * .27, y = 1.355 - v * .27; return [-x, y, onRings(J, x, y, .0075, true)]; }, { closed: false }); const patch = badge.geometry(), uv = patch.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, i % 19 / 18, 1 - Math.floor(i / 19) / 18); mesh(patch, emblemOf(team), 0, 0, 0, body).castShadow = false;
+  const simple = sculptPerson(team, slot, 0); for (const k of PARTS) G[k].glued = mesh(tagged(simple[k].geometry(), PARTS.indexOf(k)), skin, 0, 0, 0, G[k]);
+  const J = simple.rings, badge = new Clay(1); badge.sheet(18, 18, 0xffffff, (u, v) => { const x = (u - .5) * .27, y = 1.355 - v * .27; return [-x, y, onRings(J, x, y, .0075, true)]; }, { closed: false }); const patch = badge.geometry(), uv = patch.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, i % 19 / 18, 1 - Math.floor(i / 19) / 18); body.patch = mesh(patch, emblemOf(team), 0, 0, 0, body); body.patch.castShadow = false;
   const m = new THREE.MeshBasicMaterial({ color: TEAMS[team].light, depthTest: false, transparent: true, fog: false }); body.arrow = mesh(new THREE.ConeGeometry(.09, .16, 4).rotateX(Math.PI), m, 0, 2.2, 0, body); body.arrow.renderOrder = 9;      // arrow over teammates, drawn even through walls
-  const flesh = PARTS.map(k => G[k]); return { mesh: body, skin, arms, head: G.head, legs: [G.leg0, G.leg1], shins: [G.shin0, G.shin1], armParts: [G.arm0, G.arm1], fores: [G.fore0, G.fore1], hands: [G.hand0, G.hand1], flesh, held: {}, fine: null, isFine: false };
+  const flesh = PARTS.map(k => G[k]); return { mesh: body, skin, arms, head: G.head, legs: [G.leg0, G.leg1], shins: [G.shin0, G.shin1], armParts: [G.arm0, G.arm1], fores: [G.fore0, G.fore1], hands: [G.hand0, G.hand1], flesh, wounds, woundPart, spread: [], nextWound: 0, broken: new Set(), bows: [], lines: [], bones: null, seeBones: false, held: {}, fine: null, isFine: false };
 }
 /* INVERSE KINEMATICS. We know where the hand should be (on the gun) and how long the arm is, so
    where must the elbow go? It's a triangle with three known sides, so school maths gives the answer. */
@@ -1427,8 +1447,8 @@ function poseArms(f) {                                                 // right 
 const _cam = V(), shadowOnly = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }); let detailWait = 0, most = 10, slow = 0, quick = 0;
 function makeFine(f, budget = 1e9) {                                   // sculpt for a few thousandths of a second, then carry on next frame
   const job = f.job || (f.job = { C: null, i: 0, made: [] }), t = performance.now(); if (!job.C) { job.C = sculptPerson(f.team, f.slot, 1, true); }
-  while (job.i < PARTS.length && performance.now() - t < budget) { const k = PARTS[job.i]; job.C.steps[k].forEach(step => step()); const m = mesh(job.C[k].geometry(), f.skin, 0, 0, 0, f.flesh[job.i]); m.visible = m.castShadow = false; job.made.push(m); job.i++; }
-  if (job.i === PARTS.length) { f.fine = job.made; f.job = null; } return !!f.fine;
+  while (job.i < PARTS.length && performance.now() - t < budget) { const k = PARTS[job.i]; job.C.steps[k].forEach(step => step()); const m = mesh(tagged(job.C[k].geometry(), job.i), f.skin, 0, 0, 0, f.flesh[job.i]); m.visible = m.castShadow = false; job.made.push(m); job.i++; }
+  if (job.i === PARTS.length) { f.fine = job.made; f.job = null; bowLimbs(f); } return !!f.fine;
 }
 function showFine(f, on) { if (!f.fine || f.isFine === on) return; f.isFine = on; f.fine.forEach((m, i) => { m.visible = on; f.flesh[i].glued.material = on ? shadowOnly : f.skin; }); for (const k in f.held) f.held[k].children[0].geometry = on ? gunShapeFine(k) : gunShape(k); }      // the simple body stays, unseen, to make the shadow
 function tuneDetail(ms) { const had = most;                                              // is this computer keeping up? If not, fewer people get the fine version. If it's easy, more do
@@ -1476,64 +1496,164 @@ function joinTeam(t) {                                                // "you" i
   
 }
 /* RAGDOLL. While you're alive, animations move your body. When you're knocked out, physics takes over.
-   The body becomes 11 dots joined by sticks that can't stretch:
+   The body becomes 13 dots joined by bones that can't stretch:
         head
-     hand-shoulder-shoulder-hand
-           hip ----- hip
-          knee      knee
-          foot      foot
-   Every step: 1 let each dot keep moving and fall, 2 fix any stick that got too long or short,
-   3 push dots out of the ground and walls. Do 2 and 3 a few times and it looks like a real tumble. */
-const DOTS = [[-.092, .85, 0], [.092, .85, 0], [-.205, 1.38, -.01], [.205, 1.38, -.01], [0, 1.68, .01], [-.092, .4, 0], [.092, .4, 0], [-.092, .06, .04], [.092, .06, .04], [-.12, 1.33, .28], [-.07, 1.38, .5]].map(p => V(...p));
-const [HIP, SHOULDER, HEAD, KNEE, FOOT, HAND] = [0, 2, 4, 5, 7, 9];
-const STICKS = [[0, 1], [2, 3], [0, 2], [1, 3], [0, 3], [1, 2], [4, 2], [4, 3], [0, 5], [1, 6], [5, 7], [6, 8], [2, 9], [3, 10]].map(([a, b]) => [a, b, b > 8 ? .57 : DOTS[a].distanceTo(DOTS[b]), b > 8]);      // arms are ropes: they can fold up, but not stretch
-const APART = [[4, 0, .76], [4, 1, .76], [0, 7, .45], [1, 8, .45], [5, 6, .15], [7, 8, .15], [9, 0, .2], [10, 1, .2], [9, 10, .12], [9, 2, .24], [10, 3, .24]];   // pairs that may not get closer than this, so knees and necks don't fold flat
-const UP = V(0, 1, 0), DOWN = V(0, -1, 0);
+     shoulder-shoulder
+     elbow      elbow
+     hand        hand
+          hip - hip
+         knee    knee
+         foot    foot
+   Every step: 1 let each dot keep moving and fall, 2 fix any bone that got too long or short,
+   3 undo any joint that bent the wrong way, 4 push dots out of the ground and walls. Repeat, and it's a real tumble. */
+const DOTS = [[-.092, .85, 0], [.092, .85, 0], [-.205, 1.38, -.01], [.205, 1.38, -.01], [0, 1.68, .01], [-.092, .4, 0], [.092, .4, 0], [-.092, .04, .0], [.092, .04, .0], [-.12, 1.33, .28], [-.07, 1.38, .5], [-.25, 1.1, .05], [.25, 1.1, .1]].map(p => V(...p));
+const [HIP, SHOULDER, HEAD, KNEE, FOOT, HAND, ELBOW] = [0, 2, 4, 5, 7, 9, 11], THICK = [.13, .13, .14, .14, .12, .07, .07, .06, .06, .05, .05, .055, .055], WEIGHT = [15, 15, 13, 13, 5, 7, 7, 4, 4, 1.5, 1.5, 2.5, 2.5];      // how fat and how heavy each dot is
+const LEG = [.45, .36], stick = (a, b, len) => [a, b, len || DOTS[a].distanceTo(DOTS[b])], STICKS = [stick(0, 1), stick(2, 3), stick(0, 2), stick(1, 3), stick(0, 3), stick(1, 2), stick(4, 2), stick(4, 3), stick(0, 5, LEG[0]), stick(1, 6, LEG[0]), stick(5, 7, LEG[1]), stick(6, 8, LEG[1]), stick(2, 11, ARM[0]), stick(3, 12, ARM[0]), stick(11, 9, ARM[1]), stick(12, 10, ARM[1])];
+const APART = [[5, 6, .13], [7, 8, .12], [9, 10, .11], [9, 4, .2], [10, 4, .2], [11, 4, .19], [12, 4, .19], [5, 4, .3], [6, 4, .3], [9, 5, .13], [10, 6, .13], [9, 6, .13], [10, 5, .13]];   // solid parts can't share the same space
+const PULLS = [[0, 5], [1, 6], [5, 7], [6, 8], [2, 11], [3, 12], [11, 9], [12, 10], [2, 4]];
+const UP = V(0, 1, 0), DOWN = V(0, -1, 0), RAD = Math.PI / 180;
+/* JOINTS. How far each joint really bends, in degrees, from doctors' tables. Try them on yourself! */
+const JOINTS = {
+  neck: { front: 50, back: 60, side: 42 }, hip: { front: 120, back: 18, out: 45, inwards: 22 }, shoulder: { front: 180, back: 50, out: 88, inwards: 45 },
+  knee: { bend: [1, 140], out: 22, inwards: 22, way: -1 }, elbow: { bend: [2, 140], out: 60, inwards: 90, way: 1 },          // hinges only bend one way: knees back, elbows forwards
+};
+/* BONES. When something hits hard, force = weight x speed x speed / (2 x stopping distance).
+   Landing on snow stops you slowly, so the force is small. Concrete stops you in an instant.
+   kN is the force it takes to break that bone (1 kN is like 100 kg resting on it). These are rough numbers for a
+   healthy grown-up, near the strong end of what labs measured. give = how much flesh and joints squash, in metres. */
+const BONES = {}; const bone = (id, name, part, dots, kg, give, kN, ends) => BONES[id] = { name, part, dots, kg, give, kN, ends };
+bone('skull', 'skull', 'head', [HEAD], 5, .012, 5); bone('ribs', 'ribs', 'body', [2, 3], 22, .07, 4.5);
+for (const i of [0, 1]) { const s = i ? 'left ' : 'right '; bone('collar' + i, s + 'collarbone', 'body', [SHOULDER + i], 12, .035, 3); bone('hip' + i, s + 'hip', 'body', [HIP + i], 20, .05, 8); bone('upper' + i, s + 'upper arm', 'arm' + i, [ELBOW + i], 8, .03, 3.5, [SHOULDER + i, ELBOW + i]); bone('fore' + i, s + 'forearm', 'fore' + i, [HAND + i], 6, .03, 2.6, [ELBOW + i, HAND + i]); bone('thigh' + i, s + 'thigh', 'leg' + i, [KNEE + i], 12, .04, 8, [HIP + i, KNEE + i]); bone('shin' + i, s + 'shin', 'shin' + i, [FOOT + i], 13, .05, 6.5, [KNEE + i, FOOT + i]); }
+const SOFT = { grass: .04, sand: .06, snow: .09, dust: .025, moon: .04, slabs: .008 };                                 // how far each ground squashes, in metres
+const forceOn = (b, speed, soft) => b.kg * speed * speed / (2 * (b.give + soft)) / 1000;
+function struck(f, dot, speed, soft) { for (const id in BONES) { const b = BONES[id]; if (b.dots.includes(dot) && forceOn(b, speed, soft) > b.kN) breakBone(f, id); } }
+function breakBone(f, id) {
+  if (!f.doll || f.broken.has(id)) return; f.broken.add(id); const b = BONES[id], i = PARTS.indexOf(b.part); play('crack', f.you ? 1 : .7 / (1 + f.mesh.position.distanceTo(player.pos) / 5));
+  if (b.ends) { const a = rand(0, TAU), size = (b.part[0] === 'l' ? .055 : b.part[0] === 's' ? .048 : .036); f.bows[i] = [Math.cos(a) * size, Math.sin(a) * size, b.part[0] === 'l' ? .45 : b.part[0] === 's' ? .32 : .3]; bowLimbs(f); }
+  if (f.seeBones) showBones(f);
+}
+function boneReport(f) { const n = [...f.broken].map(id => BONES[id].name), more = n.length - 4; return (n.length ? 'Broken: ' + n.slice(0, 4).join(', ') + (more > 0 ? ` and ${more} more` : '') : 'No broken bones') + (touch ? '. Tap Load for X-ray' : '. Press B for X-ray'); }
+/* A broken bone isn't straight any more. Slide the middle of the limb sideways and leave both ends where they are. */
+function bowed(geo, [x, z, len]) { const g = geo.clone(), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const t = -p.getY(i) / len; if (t <= 0 || t >= 1) continue; const k = 1.07 - Math.sqrt((2 * t - 1) ** 2 + .005) - .07 * (1 - t * (1 - t) * 4); p.setX(i, p.getX(i) + x * k); p.setZ(i, p.getZ(i) + z * k); } g.computeVertexNormals(); return g; }
+function bowLimbs(f) { f.bows.forEach((b, i) => { for (const m of [f.flesh[i].glued, f.fine && f.fine[i]]) if (m && !m.whole) { m.whole = m.geometry; m.geometry = bowed(m.whole, b); } }); }
+function mend(f) { for (const m of [...f.flesh.map(p => p.glued), ...(f.fine || [])]) if (m.whole) { m.geometry.dispose(); m.geometry = m.whole; m.whole = null; } f.bows.length = 0; f.broken.clear(); if (f.seeBones) showBones(f); }
+
 function startDoll(f, push, headHit) {
-  f.mesh.updateMatrixWorld(true);
+  f.mesh.updateMatrixWorld(true); mend(f);
   const dots = DOTS.map(p => f.mesh.localToWorld(p.clone()));
-  for (const i of [0, 1]) { f.legs[i].localToWorld(dots[KNEE + i].set(0, -.45, 0)); f.shins[i].localToWorld(dots[FOOT + i].set(0, -.36, .04)); f.hands[i].getWorldPosition(dots[HAND + i]); }
+  for (const i of [0, 1]) { f.legs[i].localToWorld(dots[KNEE + i].set(0, -LEG[0], 0)); f.shins[i].localToWorld(dots[FOOT + i].set(0, -LEG[1], 0)); f.armParts[i].localToWorld(dots[ELBOW + i].set(0, -ARM[0], 0)); f.fores[i].localToWorld(dots[HAND + i].set(0, -ARM[1], 0)); }
   // a dot has no speed of its own: speed is just "where I am" minus "where I was", so we set where it was
-  const was = dots.map((p, i) => { const k = headHit ? (i === HEAD ? 1.7 : i < 4 ? .7 : .4) : i === 2 || i === 3 ? 1.2 : i < 2 ? .8 : .5; return p.clone().sub(V(f.vel.x + push.x * k + rand(-.4, .4), Math.max(0, f.vy) + push.y * k + rand(0, .6), f.vel.z + push.z * k + rand(-.4, .4)).multiplyScalar(1 / 60)); });
+  const was = dots.map((p, i) => { const k = headHit ? (i === HEAD ? 1.5 : i < 4 ? .7 : .4) : i === 2 || i === 3 ? 1.2 : i < 2 ? .8 : .5; return p.clone().sub(V(f.vel.x + push.x * k + rand(-.4, .4), Math.max(0, f.vy) + push.y * k + rand(0, .3), f.vel.z + push.z * k + rand(-.4, .4)).multiplyScalar(1 / 60)); });
+  for (const i of [0, 1]) was[KNEE + i].addScaledVector(V(0, 0, 1).applyQuaternion(f.mesh.quaternion), -.02);        // your knees give way first
   const g = holdGun(f); scene.attach(g);        // the gun leaves your hands and falls by itself
-  f.doll = { dots, was, time: 0, gun: g, gunVel: V(f.vel.x + push.x * .3 + rand(-1, 1), 2.5, f.vel.z + push.z * .3 + rand(-1, 1)), spin: rand(-7, 7) };
+  f.doll = { dots, was, time: 0, age: 0, still: 0, energy: 1e9, speed: dots.map(() => 0), fast: dots.map(() => 0), landed: false, gun: g, gunVel: V(f.vel.x + push.x * .3 + rand(-1, 1), 2, f.vel.z + push.z * .3 + rand(-1, 1)), spin: rand(-7, 7) };
+  for (const [from, dir] of f.lines) for (const id in BONES) { const b = BONES[id]; if (b.ends && lineGap(from, dir, dots[b.ends[0]], dots[b.ends[1]]) < .024) breakBone(f, id); }       // did a bullet's path really cross the bone, or just miss it?
+ 
+}
+function lineGap(o, d, a, b) {                                         // the smallest gap between a bullet's path and a bone
+  let best = 9; for (let i = 1; i < 12; i++) { _d.lerpVectors(a, b, i / 12).sub(o); const t = _d.dot(d); best = Math.min(best, Math.sqrt(Math.max(0, _d.lengthSq() - t * t))); } return best;
 }
 function endDoll(f) {
-  if (!f.doll) return; const g = f.doll.gun; f.arms.add(g); placeGun(g, gunOf(f).sound); f.doll = null;
+  if (!f.doll) return; const g = f.doll.gun; f.arms.add(g); placeGun(g, gunOf(f).sound); f.doll = null; mend(f);
   for (const p of [f.arms, ...f.flesh]) p.rotation.set(0, 0, 0);
 }
-function keepOut(p, was, r) {                                         // one dot against the ground and the walls
-  let touched = false; const g = ground(p.x, p.z) + r; if (p.y < g) { p.y = g; touched = true; }
+const _n = V();
+function keepOut(p, was, r) {                                         // one dot against the ground and the walls. Answers: how soft was the thing it hit? (-1 = nothing). _n = which way it pushed
+  let soft = -1; const g = ground(p.x, p.z) + r; if (p.y < g) { p.y = g; soft = SOFT[SOILS[placeKey].look]; _n.set(ground(p.x - .1, p.z) - ground(p.x + .1, p.z), .2, ground(p.x, p.z - .1) - ground(p.x, p.z + .1)).normalize(); }
   for (const w of walls) {
     if (p.x < w.min.x - r || p.x > w.max.x + r || p.z < w.min.z - r || p.z > w.max.z + r || p.y < w.min.y - r) continue; const over = topOf(w, p.x, p.z) + r - p.y; if (over <= 0) continue;
-    const a = p.x - w.min.x + r, b = w.max.x + r - p.x, c = p.z - w.min.z + r, d = w.max.z + r - p.z, m = Math.min(over, a, b, c, d);
-    if (m === over) p.y += m; else if (m === a) p.x -= m; else if (m === b) p.x += m; else if (m === c) p.z -= m; else p.z += m; touched = true;
+    const a = p.x - w.min.x + r, b = w.max.x + r - p.x, c = p.z - w.min.z + r, d = w.max.z + r - p.z, m = Math.min(over, a, b, c, d); soft = .01;
+    if (m === over) { p.y += m; _n.set(0, 1, 0); } else if (m === a) { p.x -= m; _n.set(-1, 0, 0); } else if (m === b) { p.x += m; _n.set(1, 0, 0); } else if (m === c) { p.z -= m; _n.set(0, 0, -1); } else { p.z += m; _n.set(0, 0, 1); }
   }
-  if (touched) { was.x += (p.x - was.x) * .12; was.z += (p.z - was.z) * .12; }     // rubbing on the ground slows it down
+  if (soft >= 0) { was.x += (p.x - was.x) * .12; was.z += (p.z - was.z) * .12; }     // rubbing on the ground slows it down
+  return soft;
 }
 const HANG = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)), _d = V(), _q = new THREE.Quaternion(), _inv = new THREE.Quaternion(), _m = new THREE.Matrix4();
+const _x = V(), _y = V(), _z = V(), _hips = V(), _chest = V(), _a1 = V(), _b1 = V(), _in = V(), _side = V(), _swing = new THREE.Quaternion(), _turn = new THREE.Quaternion();
+function faceOf(dots) {                                                // which way is the chest pointing? Everything else is measured from that
+  _hips.addVectors(dots[0], dots[1]).multiplyScalar(.5); _chest.addVectors(dots[2], dots[3]).multiplyScalar(.5); _x.subVectors(dots[3], dots[2]).add(dots[1]).sub(dots[0]).normalize(); _y.subVectors(_chest, _hips); _z.crossVectors(_x, _y).normalize(); _y.crossVectors(_z, _x);
+  _q.setFromRotationMatrix(_m.makeBasis(_x, _y, _z)); _inv.copy(_q).conjugate();
+}
+function ballJoint(u, J, s, up) {                                      // hip, shoulder or neck: split the direction into "forwards" and "sideways", then keep both inside the limits
+  const front = J.front * RAD, back = J.back * RAD; let a = Math.atan2(u.z, u.y * up), b = Math.asin(clamp(u.x * s, -1, 1)), a0 = a, b0 = b;
+  if (a > front || a < -back) { const past = a > front ? a - front : a + TAU - front, under = a < -back ? -back - a : TAU - back - a; a = past < under ? front : -back; } b = clamp(b, -(J.side ?? J.inwards) * RAD, (J.side ?? J.out) * RAD);
+  if (a === a0 && b === b0) return false; const r = Math.cos(b); u.set(Math.sin(b) * s, r * Math.cos(a) * up, r * Math.sin(a)); return true;
+}
+let bendNow = 0, twistNow = 0;
+function hinge(u, w, J, s) {                                           // knee or elbow. u = the upper bone, w = the lower bone
+  _swing.setFromUnitVectors(DOWN, u); _in.set(0, 0, J.way).applyQuaternion(_swing); _side.crossVectors(u, _in); const k = w.dot(u), px = w.dot(_in), py = w.dot(_side), sign = s * J.way; bendNow = Math.acos(clamp(k, -1, 1)); twistNow = Math.atan2(py, px) * sign;
+  const t = clamp(twistNow, -J.out * RAD, J.inwards * RAD), over = Math.abs(twistNow - t); let b = bendNow; if (over > 1e-4) b *= Math.max(0, Math.cos(over)); b = clamp(b, J.bend[0] * RAD, J.bend[1] * RAD); if (over <= 1e-4 && Math.abs(b - bendNow) < 1e-4) return false;       // bent backwards? The closest thing it can really do is go straight
+  bendNow = b; twistNow = t; w.copy(u).multiplyScalar(Math.cos(b)).addScaledVector(_in, Math.sin(b) * Math.cos(t)).addScaledVector(_side, Math.sin(b) * Math.sin(t) * sign); return true;
+}
+const shove = (D, i, k) => { D.dots[i].addScaledVector(_d, k); D.was[i].addScaledVector(_d, k); };                // move a dot without giving it any speed
+function obeyJoints(D) {
+  const { dots } = D; faceOf(dots); const local = (v, a, b) => v.subVectors(dots[b], dots[a]).applyQuaternion(_inv).normalize();
+  local(_a1, SHOULDER, HEAD); _a1.subVectors(dots[HEAD], _chest).applyQuaternion(_inv); const neck = _a1.length(); _a1.normalize(); if (ballJoint(_a1, JOINTS.neck, 1, 1)) { _d.copy(_a1).applyQuaternion(_q).multiplyScalar(neck).add(_chest).sub(dots[HEAD]); shove(D, HEAD, 1); }
+  for (const i of [0, 1]) { const s = i ? 1 : -1;
+    for (const [A, B, C, ball, bend, L] of [[HIP + i, KNEE + i, FOOT + i, JOINTS.hip, JOINTS.knee, LEG], [SHOULDER + i, ELBOW + i, HAND + i, JOINTS.shoulder, JOINTS.elbow, ARM]]) {
+      local(_a1, A, B); if (ballJoint(_a1, ball, s, -1)) { _d.copy(_a1).applyQuaternion(_q).multiplyScalar(L[0]).add(dots[A]).sub(dots[B]); shove(D, B, 1); shove(D, C, 1); }       // swing the whole limb, so no bone changes length
+      local(_b1, B, C); if (hinge(_a1, _b1, bend, s)) { _d.copy(_b1).applyQuaternion(_q).multiplyScalar(L[1]).add(dots[B]).sub(dots[C]); shove(D, C, 1); }
+    }
+    for (const k of [ELBOW + i, HAND + i]) { _d.subVectors(dots[k], _hips).applyQuaternion(_inv); if (_d.y < -.12 || _d.y > .56) continue; const ex = _d.x / .225, ez = _d.z / .185, r = Math.hypot(ex, ez); if (r >= 1 || r < .01) continue; _d.set(_d.x / r - _d.x, 0, _d.z / r - _d.z).applyQuaternion(_q); shove(D, k, .8); }       // an arm can't go through your tummy
+  }
+}
+function moveDoll(f, D) {                                               // one sixtieth of a second of falling
+  const { dots, was } = D;
+  for (const [a, b] of PULLS) { _d.subVectors(dots[b], was[b]).sub(dots[a]).add(was[a]); was[b].addScaledVector(_d, .07); }       // joints rub, so each part slowly picks up the speed of the part it hangs from
+  dots.forEach((p, i) => {
+    _d.subVectors(p, was[i]).multiplyScalar(.992).clampLength(0, .45); was[i].copy(p); p.add(_d); p.y -= pull() / 3600; D.speed[i] = D.fast[i]; D.fast[i] = _d.length() * 60; const vx = _d.x, vy = _d.y - pull() / 3600, vz = _d.z, soft = keepOut(p, was[i], THICK[i]);
+    if (soft >= 0 && i < 5) D.landed = true; if (soft >= 0 && D.age > .08) { const now = -(vx * _n.x + vy * _n.y + vz * _n.z) * 60, hit = Math.min(now, D.speed[i] + 1); if (hit > 2) { struck(f, i, hit, soft); if (i < 5 && !D.thud) { D.thud = true; play('thud', (f.you ? 1 : .5 / (1 + p.distanceTo(player.pos) / 6)) * Math.min(1, hit / 5)); } } }
+  });
+  for (let n = 0; n < 10; n++) {
+    for (const [a, b, len] of STICKS) { _d.subVectors(dots[b], dots[a]); const l = _d.length() || .001, k = (l - len) / l / (1 / WEIGHT[a] + 1 / WEIGHT[b]); dots[a].addScaledVector(_d, k / WEIGHT[a]); dots[b].addScaledVector(_d, -k / WEIGHT[b]); }       // the light end moves more than the heavy end
+    for (const [a, b, len] of APART) { _d.subVectors(dots[b], dots[a]); const l = _d.length() || .001; if (l < len) { const k = (l - len) / l / (1 / WEIGHT[a] + 1 / WEIGHT[b]); shove(D, a, k / WEIGHT[a]); shove(D, b, -k / WEIGHT[b]); } }
+    if (n < 9) obeyJoints(D); if (n % 3 === 2) dots.forEach((p, i) => keepOut(p, was[i], THICK[i]));
+  }
+  /* Energy = speed energy + height energy. It can turn from one into the other, but it can't grow. If it did, our sums made a mistake, so slow everything down. */
+  let height = 0, speed = 0; dots.forEach((p, i) => { height += WEIGHT[i] * pull() * p.y; speed += WEIGHT[i] * p.distanceToSquared(was[i]) * 1800; }); const spare = Math.max(0, D.energy - height); if (speed > spare) { const k = Math.sqrt(spare / speed); dots.forEach((p, i) => was[i].lerpVectors(p, was[i], k)); speed = spare; } D.energy = height + speed * (D.landed ? .93 : .985);
+  let body = 0; for (let i = 0; i < 5; i++) body = Math.max(body, dots[i].distanceTo(was[i]) * 60); D.still = D.landed && body < .3 ? D.still + 1 : 0;       // body lying still for half a second? Then it falls asleep, and we stop doing the sums
+}
 function stepDoll(f, dt) {
   const D = f.doll, { dots, was } = D; D.time += dt; let steps = 0;
   while (D.time > 1 / 60 && steps++ < 3) {
-    D.time -= 1 / 60;
-    dots.forEach((p, i) => { _d.subVectors(p, was[i]).multiplyScalar(.992); was[i].copy(p); p.add(_d); p.y -= pull() / 3600; });
-    for (let n = 0; n < 8; n++) {
-      for (const [a, b, len, rope] of STICKS) { _d.subVectors(dots[b], dots[a]); const l = _d.length() || .001; if (rope && l < len) continue; _d.multiplyScalar((l - len) / l / 2); dots[a].add(_d); dots[b].sub(_d); }
-      for (const [a, b, len] of APART) { _d.subVectors(dots[b], dots[a]); const l = _d.length() || .001; if (l < len) { _d.multiplyScalar((l - len) / l / 2); dots[a].add(_d); dots[b].sub(_d); } }
-      if (n % 2) dots.forEach((p, i) => keepOut(p, was[i], i < 5 ? .15 : .07));
-    }
+    D.time -= 1 / 60; D.age += 1 / 60; if (D.still < 30) moveDoll(f, D);
+    if (!D.pool && D.age > 1.1 && blood && f.wounds.some(w => w.w > 0)) { D.pool = true; const at = f.wounds.findIndex(w => w.w > 0), p = f.flesh[f.woundPart[at]].localToWorld(V().copy(f.wounds[at])); addStain(p, rand(.5, .75), 7); }
     const g = D.gun, y = floorUnder(g.position, g.position.y + .3) + .05; if (g.position.y > y || D.gunVel.y > 0) { D.gunVel.y -= pull() / 60; g.position.addScaledVector(D.gunVel, 1 / 60); g.rotation.y += D.spin / 60; g.rotation.z += D.spin / 90; if (g.position.y <= y) { g.position.y = y; g.rotation.set(0, g.rotation.y, Math.PI / 2); D.gunVel.set(0, 0, 0); } }
   }
-  // now bend the real body to match the dots
-  const hips = V().addVectors(dots[0], dots[1]).multiplyScalar(.5), chest = V().addVectors(dots[2], dots[3]).multiplyScalar(.5);
-  const x = V().subVectors(dots[3], dots[2]).add(dots[1]).sub(dots[0]).normalize(), z = V().crossVectors(x, V().subVectors(chest, hips)).normalize(), y = V().crossVectors(z, x);
-  f.mesh.quaternion.setFromRotationMatrix(_m.makeBasis(x, y, z)); f.mesh.position.copy(hips).addScaledVector(y, -.85); _inv.copy(f.mesh.quaternion).conjugate();
-  const dir = (a, b) => V().subVectors(b, a).applyQuaternion(_inv).normalize();
-  f.arms.rotation.set(0, 0, 0); f.head.quaternion.setFromUnitVectors(UP, dir(chest, dots[HEAD]));
-  for (const i of [0, 1]) {
-    f.legs[i].quaternion.setFromUnitVectors(DOWN, dir(dots[HIP + i], dots[KNEE + i])); f.shins[i].quaternion.setFromUnitVectors(DOWN, dir(dots[KNEE + i], dots[FOOT + i]).applyQuaternion(_q.copy(f.legs[i].quaternion).conjugate()));
-    const h = V().subVectors(dots[HAND + i], f.mesh.position).applyQuaternion(_inv).sub(f.arms.position); reach(f, i, h); f.hands[i].position.copy(h); f.hands[i].quaternion.copy(f.armParts[i].quaternion).multiply(f.fores[i].quaternion).multiply(HANG);      // the hand follows the forearm
+  // now bend the real body to match the dots. The joint rules get the last word, so you can never see an impossible pose
+  faceOf(dots); f.mesh.quaternion.copy(_q); f.mesh.position.copy(_hips).addScaledVector(_y, -.85); const local = (v, a, b) => v.subVectors(b, a).applyQuaternion(_inv).normalize();
+  f.arms.rotation.set(0, 0, 0); local(_a1, _chest, dots[HEAD]); ballJoint(_a1, JOINTS.neck, 1, 1); f.head.quaternion.setFromUnitVectors(UP, _a1);
+  for (const i of [0, 1]) { const s = i ? 1 : -1;
+    for (const [A, B, C, ball, bend, top, low] of [[HIP + i, KNEE + i, FOOT + i, JOINTS.hip, JOINTS.knee, f.legs[i], f.shins[i]], [SHOULDER + i, ELBOW + i, HAND + i, JOINTS.shoulder, JOINTS.elbow, f.armParts[i], f.fores[i]]]) {
+      local(_a1, dots[A], dots[B]); ballJoint(_a1, ball, s, -1); local(_b1, dots[B], dots[C]); hinge(_a1, _b1, bend, s);
+      const t = twistNow * s * bend.way * ease((bendNow / RAD - 4) / 20); top.quaternion.copy(_turn.setFromAxisAngle(_a1, t)).multiply(_swing); low.quaternion.copy(top.quaternion).conjugate().multiply(_turn.setFromUnitVectors(_d.copy(DOWN).applyQuaternion(top.quaternion), _b1)).multiply(top.quaternion);
+    }
+    const h = f.hands[i]; h.position.copy(f.armParts[i].position).addScaledVector(_a1, ARM[0]).addScaledVector(_b1, ARM[1] + .055); h.quaternion.copy(f.armParts[i].quaternion).multiply(f.fores[i].quaternion).multiply(HANG);      // the hand follows the forearm
   }
+}
+/* X-RAY. A skeleton made with the same Clay tools. Press B and everybody's clothes turn to glass. Broken bones glow red. */
+let xray = false, skeleton = null; const boneSkin = new THREE.MeshStandardMaterial({ color: 0xf1e8d2, roughness: .55, emissive: 0x4a463c }), brokenSkin = new THREE.MeshStandardMaterial({ color: 0xff3b30, roughness: .5, emissive: 0x8a1008 });
+function buildSkeleton() {
+  const S = {}, C = id => S[id] = S[id] || new Clay(1), B = 0xffffff, long = (c, len, r, knob, x = 0, z = 0) => c.loft([[.012, knob * .5, knob * .5, x, z], [0, knob, knob * .8, x, z], [-.03, r * 1.15, r * 1.1, x, z], [-len / 2, r, r, x, z + r * .3], [-len + .035, r * 1.15, r * 1.1, x, z], [-len + .005, knob, knob * .85, x, z], [-len - .005, knob * .5, knob * .5, x, z]], B, { n: [16, 26], sq: 2 });
+  const back = y => -.075 + .02 * Math.sin((y - .9) * 7); for (let k = 0; k < 19; k++) { const y = .92 + k * .034, r = .021 - k * .0005; C('spine').loft([[y - .013, r, r, 0, back(y)], [y, r * .86, r * .86, 0, back(y)], [y + .013, r, r, 0, back(y)]], B, { n: [14, 7], sq: 2 }); C('spine').box(.008, .012, .034, B, 0, y - .004, back(y) - .032, -.4); }
+  for (let k = 0; k < 10; k++) for (const s of [-1, 1]) { const y = 1.4 - k * .034, w = .07 + .075 * Math.sin(Math.min(1, (k + 1.6) / 7) * 1.7), front = k < 7 ? .03 : .06 + (k - 7) * .03, pts = []; for (let j = 0; j <= 8; j++) { const a = j / 8 * (k < 7 ? 3 : 2.2); pts.push([s * (.012 + Math.sin(a) * w * 1.0 + (a > 2 ? front * .3 * (a - 2) : 0)), y - Math.sin(a * .5) * .045 + (a > 2.2 ? (a - 2.2) * .03 : 0), -.012 - Math.cos(a) * .082 + .005]); } C('ribs').tube(pts, .0055, B, false, 7); }
+  C('ribs').loft([[1.385, .02, .007, 0, .083], [1.33, .013, .006, 0, .092], [1.22, .015, .006, 0, .096], [1.17, .006, .005, 0, .094]], B, { n: [14, 14] });
+  for (const i of [0, 1]) { const s = i ? 1 : -1;
+    C('collar' + i).tube([[s * .018, 1.39, .078], [s * .07, 1.402, .075], [s * .13, 1.412, .045], [s * .19, 1.41, .005]], .0075, B, false, 9); C('spine').sheet(12, 14, B, (u, v) => { const w = (1 - v) * .05 + .008, x = s * (.1 + (u - .5) * w * 1.6 + v * .0), y = 1.4 - v * .15; return [x, y, -.093 - .006 * Math.sin(u * 3) + v * .008]; }, { closed: false });
+    C('hip' + i).sheet(26, 18, B, (u, v) => { const a = u * 2.9 - .35, r = .062 + v * .03, y = .885 + v * .065 - .02 * Math.cos(a); return [s * Math.sin(a) * (r + .038), y + .015 * Math.sin(a), -Math.cos(a) * r - .012]; }, { closed: false }); C('hip' + i).tube([[s * .092, .87, .005], [s * .06, .832, .03], [s * .015, .845, .055], [s * .04, .865, .045], [s * .09, .885, .02]], .011, B, false, 9); C('hip' + i).tube([[s * .092, .87, -.005], [s * .062, .80, -.025], [s * .04, .82, .02]], .01, B, false, 9);
+    long(C('upper' + i), .31, .0115, .021); long(C('fore' + i), .29, .0075, .0135, -.013); long(C('fore' + i), .29, .0068, .012, .013, -.004); long(C('thigh' + i), .44, .0145, .029); C('thigh' + i).blob(-s * .018, .004, 0, .023, .023, .023, B); long(C('shin' + i), .345, .0125, .026); long(C('shin' + i), .335, .006, .01, s * .026, -.012); C('shin' + i).blob(0, .012, .037, .021, .024, .011, B);
+    const F = C('foot' + i); F.blob(0, -.362, -.04, .024, .024, .034, B); F.blob(0, -.35, .015, .028, .02, .035, B); for (let k = 0; k < 5; k++) F.tube([[(k - 2) * .009, -.352, .035], [(k - 2) * .014, -.365, .085], [(k - 2) * .016, -.372, .12 - Math.abs(k - 1) * .005], [(k - 2) * .017, -.374, .143 - Math.abs(k - 1) * .007]], .0058, B, false, 7);
+    const H = C('hand' + i), q = i ? -1 : 1; H.blob(q * .03, 0, .06, .012, .022, .014, B); for (let k = 0; k < 4; k++) { const y = .033 - k * .0215; H.tube([[q * .034, y * .6, .05], [q * .036, y, .01], [q * .034, y, -.025], [q * .012, y, -.048], [q * -.02, y, -.045], [q * -.028, y, -.02]], .0046, B, false, 7); } H.tube([[q * .03, .02, .052], [q * -.008, .042, .032], [q * -.026, .043, -.012]], .005, B, false, 7);
+  }
+  C('skull').sheet(56, 44, B, (u, v) => { const p = headShape((u - .5) * TAU, .02 + v * 2.3, -.014), ax = Math.abs(p[0]); if (p[2] > .04) { const e = Math.hypot(ax - .034, (p[1] - .016) * 1.1), n = Math.hypot(ax * 1.7, p[1] + .022); if (e < .021) { p[3] = .12; p[2] -= .014; } else if (n < .0135) { p[3] = .12; p[2] -= .016; } else if (p[1] < -.055 && ax < .03) p[3] = Math.sin(ax * 900) > .6 ? .45 : 1; } return p; });
+  C('skull').tube([[-.062, -.02, .0], [-.056, -.075, .018], [-.03, -.104, .068], [0, -.108, .08], [.03, -.104, .068], [.056, -.075, .018], [.062, -.02, .0]], .0105, B, false, 9);
+  skeleton = {}; for (const id in S) skeleton[id] = S[id].geometry();
+}
+boneSkin.vertexColors = brokenSkin.vertexColors = true;
+const partOfBone = id => BONES[id] ? BONES[id].part : id === 'spine' ? 'body' : id.replace('foot', 'shin');
+function showBones(f) {
+  if (!skeleton) buildSkeleton(); if (f.bones) f.bones.forEach(m => { m.parent.remove(m); if (m.own) m.geometry.dispose(); }); f.bones = null; f.seeBones = xray; f.skin.transparent = xray; f.skin.opacity = xray ? .17 : 1; f.skin.depthWrite = !xray; f.mesh.patch.visible = !xray; if (!xray) return;
+  f.bones = Object.keys(skeleton).map(id => { const i = PARTS.indexOf(partOfBone(id)), bad = f.broken.has(id), bow = f.bows[i], m = mesh(bow && bad ? bowed(skeleton[id], bow) : skeleton[id], bad ? brokenSkin : boneSkin, 0, 0, 0, f.flesh[i]); m.own = !!(bow && bad); m.castShadow = false; return m; });
 }
 const alive = f => f.dead <= 0 && !f.out;                             // out = sitting this match out
 const eyeOf = f => V(f.pos.x, f.feet + 1.6, f.pos.z), chestOf = f => V(f.pos.x, f.feet + 1.15, f.pos.z);
@@ -1561,6 +1681,7 @@ function animatePerson(f, dt) {
   if (f.out) { f.mesh.visible = false; return; }
   f.hot = Math.max(0, f.hot - dt * 7);
   f.skin.emissive.setScalar(f.safe > 0 ? .25 + Math.sin(f.safe * 20) * .2 : f.hot * .9);          // white blink when hit, pulse while protected
+  if (f.seeBones !== xray) showBones(f); f.wounds.forEach((w, i) => { if (w.w > 0) w.w += (f.spread[i] - w.w) * (1 - Math.exp(-dt * .9)); });      // stains spread slowly
   if (f.doll) { f.mesh.visible = true; f.mesh.arrow.visible = false; stepDoll(f, dt); return; }                      // physics is in charge now
   f.mesh.arrow.visible = watching() || f.side === player.side && !f.you; f.mesh.arrow.scale.setScalar(!watching() ? 1 : f.side === player.side ? 2.6 : 1.3);
   const speed = Math.hypot(f.vel.x, f.vel.z), swing = Math.min(1, speed / 5) * .75; f.step += speed * dt * 1.7;
@@ -1655,7 +1776,7 @@ function updatePlayer(dt) {
   if (Math.abs(camera.fov - fov) > .05) { camera.fov += (fov - camera.fov) * (1 - Math.exp(-14 * dt)); camera.updateProjectionMatrix(); }
   if (!alive(player)) {                                               // knocked out: float up and watch
     const at = player.doll ? player.doll.dots[0] : chestOf(player); camera.position.lerp(V(at.x + 1.5, at.y + 3, at.z + 3.6), 1 - Math.exp(-3 * dt)); camera.position.y = Math.max(camera.position.y, ground(camera.position.x, camera.position.z) + .6); camera.lookAt(at);
-    $('say2').textContent = 'Back in ' + Math.ceil(player.dead); sayLeft = .3; return;
+    $('say2').textContent = 'Back in ' + Math.ceil(player.dead) + '. ' + boneReport(player); sayLeft = .3; return;
   }
   const k = input.keys, on = (...c) => c.some(x => k.has(x)) ? 1 : 0;
   // WASD gives a direction relative to where you LOOK...
@@ -1730,12 +1851,12 @@ function fire(f, from, dir, w, spread, power) {
     tracer(muzzle, end);
     if (hit.who) {
       hurt.set(hit.who, (hurt.get(hit.who) || 0) + w.damage * power * (hit.crit ? 2 : 1)); crit = crit || hit.crit; const bleeds = blood && hit.who.safe <= 0;
-      if (bleeds) addBlood(hit.who, from, ray.direction, hit.crit);
-      if (!hit.who.you || thirdPerson) burst(end, bleeds ? 0xb01020 : 0xd8c3a5, 4, 2, .05);
+      if (bleeds) addBlood(hit.who, from, ray.direction, hit.crit, w.pellets > 1 ? .6 : 1); hit.who.lines.push([from.clone(), ray.direction.clone()]);
+      if (!hit.who.you || thirdPerson) burst(end, bleeds ? 0x6e0810 : 0xd8c3a5, bleeds ? 7 : 4, 2, bleeds ? .028 : .05);
     } else if (toy) { if (f.you) toyShot(toy, w.damage, ray.direction); }
     else if (hit.dist < 199) { const moving = carAt(end); burst(end, moving ? 0xffd58a : 0xd2704a, 2, 2.5, .07); if (!moving) addHole(end, normalAt(end), rand(.13, .18)); }      // a hole on the train would be left hanging in the air
   }
-  hurt.forEach((d, who) => damage(who, d, f, dir.clone().multiplyScalar(Math.min(8, 2.5 + d * .05)).setY(1.2), crit));                        // add up the pellets, then apply once
+  hurt.forEach((d, who) => { damage(who, d, f, dir.clone().multiplyScalar(Math.min(3, 1.3 + d * .012)).setY(.5), crit); who.lines.length = 0; });                        // add up the pellets, then apply once
   if (f.you && hurt.size) hitMarker(crit);
 }
 function stab(f, from, dir, w, power) {                                 // a knife hits the closest enemy in front of you, if you can reach
@@ -1745,7 +1866,7 @@ function stab(f, from, dir, w, power) {                                 // a kni
   }
   if (!who) { ray.origin.copy(from); ray.direction.copy(dir); const d = wallDistance(ray, 9); if (d < 2) { const p = V(); ray.at(d, p); burst(p, 0xffd58a, 4, 2, .04); play('click', f.you ? 1 : .3); } return; }
   const behind = -Math.sin(who.yaw) * dir.x - Math.cos(who.yaw) * dir.z > .5;                       // both facing the same way? you're behind them
-  if (blood && who.safe <= 0) { addBlood(who, from, chestOf(who).sub(from).normalize(), false); burst(chestOf(who), 0xb01020, 5, 2, .05); }
+  if (blood && who.safe <= 0) { addBlood(who, from, chestOf(who).sub(from).normalize(), false); burst(chestOf(who), 0x6e0810, 7, 2, .028); }
   play('stab', f.you || who.you ? 1 : .3); if (f.you) hitMarker(behind); damage(who, behind ? 200 : w.damage * power, f, dir.clone().multiplyScalar(4).setY(1.5));
 }
 /* THROWING YOUR KNIFE. It borrows everything from the throwing knives: the same flying,
@@ -1813,7 +1934,7 @@ function land(s, p, hit) {                                             // a bolt
   const m = s.mesh, dir = s.vel.clone().normalize(); m.children[0].rotation.x = 0; play('thunk', 1 / (1 + p.distanceTo(player.pos) / 8));
   if (hit.toy) toyShot(hit.toy, s.w.damage, dir);
   if (hit.who) {
-    const f = hit.who, bleeds = blood && f.safe <= 0; if (bleeds) { addBlood(f, p.clone().addScaledVector(dir, -.6), dir, hit.crit); burst(p, 0xb01020, 4, 2, .05); }
+    const f = hit.who, bleeds = blood && f.safe <= 0; if (bleeds) { addBlood(f, p.clone().addScaledVector(dir, -.6), dir, hit.crit); burst(p, 0x6e0810, 6, 2, .028); }
     f.mesh.updateMatrixWorld(true); caster.set(p.clone().addScaledVector(dir, -.4), dir); const skin = caster.intersectObjects(f.flesh.map(q => q.glued))[0];      // the hit box is bigger than the body, so find where the real body is
     m.position.copy(skin ? skin.point : p).addScaledVector(dir, s.w.flies === 'bolt' ? .12 : -.06); if (f.safe <= 0 && f.marks.length < 12) { f.mesh.updateMatrixWorld(true); (hit.crit ? f.head : f.mesh).attach(m); f.marks.push(m); } else scene.remove(m);      // it's a child of their body now, so it moves with them
     if (s.owner.you) hitMarker(hit.crit); damage(f, s.w.damage * s.power * (hit.crit ? 2 : 1), s.owner, dir.multiplyScalar(6).setY(1.5), hit.crit); return;
@@ -2030,7 +2151,8 @@ function updateTrain(dt) {
 function runOver(f) {
   if (f.safe > 0) { f.pos.z = f.pos.z < 0 ? -1.95 : 1.95; return; }     // just came back? it only shoves you aside
   f.hp = 0; f.dead = 3.5; f.deaths++; if (MODES[mode].find && f.guns.length > 1) dropLoot(f);
-  if (blood) burst(chestOf(f), 0xb01020, 8, 4, .06); startDoll(f, V(train.dir * 15, 6, (f.pos.z < 0 ? -1 : 1) * rand(3, 7)), false); play('stab', f.you ? 1 : .4); play('thunk', f.you ? 1 : .4);
+  if (blood) burst(chestOf(f), 0x6e0810, 14, 4, .035); startDoll(f, V(train.dir * 15, 6, (f.pos.z < 0 ? -1 : 1) * rand(3, 7)), false); const near = Math.abs(f.doll.dots[0].z) < Math.abs(f.doll.dots[1].z) ? 0 : 1; for (const d of [FOOT, KNEE, HIP]) struck(f, d + near, 15, .06); play('stab', f.you ? 1 : .4);      // the side nearest the train gets hit first
+  play('thunk', f.you ? 1 : .4);
   feed({ team: 9, name: 'The train' }, f); if (f.you) { shake = .2; say('Hit by the train', '', 3.5); } drawHud();                   // nobody scores a point for this
 }
 
@@ -2302,7 +2424,7 @@ function choices(id, pick) {                                            // a row
 }
 const showGuns = () => { $('loadout').textContent = MODES[mode].watch ? 'None. You give the orders!' : MODES[mode].find ? 'Knife, and whatever you find' : TEAMS[chosen].guns.map(w => w.name).join(', '); };
 choices('modes', v => { mode = v; $('blurb').textContent = MODES[v].about; showGuns(); });
-choices('levels', v => level = v); choices('blood', v => { blood = v === 'on'; if (!blood) fighters.forEach(cleanUp); }); choices('teams', v => { chosen = +v; showGuns(); if (state === 'menu') lineUp(); }); showGuns();
+choices('levels', v => level = v); choices('blood', v => { blood = v === 'on'; if (!blood) { fighters.forEach(cleanUp); wipeStains(); } }); choices('teams', v => { chosen = +v; showGuns(); if (state === 'menu') lineUp(); }); showGuns();
 function begin(start) { startAudio(); state = 'play'; start(); $('menu').hidden = true; $('hud').hidden = false; $('touch').hidden = !touch; $('go').blur(); grabMouse(); }
 $('go').onclick = () => begin(state === 'menu' ? mode === 'quick' ? () => startMatch(MATCH_MAPS[Math.floor(rand(0, MATCH_MAPS.length))]) : enterLobby : state === 'over' ? () => startMatch(placeKey) : () => {});      // first time: go to the hideout
 $('maps').onclick = () => begin(enterLobby);
@@ -2325,7 +2447,7 @@ function frame(now) {
   }
   stage.intensity = state === 'menu' ? .9 : lobby ? 1.1 + (calm ? 0 : Math.sin(now / 90) * .12 + Math.sin(now / 37) * .08) : 0;   // lights the menu, and flickers as the campfire
   if (lobby) stage.position.set(-4, 1.4, 2); else stage.position.set(0, 3.5, 14); stage.color.set(lobby ? 0xff9a4d : 0xffe2c4);
-  if (state !== 'pause') { breeze.value += dt; if (document.hasFocus()) tuneDetail(now - before); updateDetail(); }
+  if (state !== 'pause') { breeze.value += dt; updateStains(dt); if (document.hasFocus()) tuneDetail(now - before); updateDetail(); }
   if (state !== 'pause') { fighters.forEach(f => animatePerson(f, dt)); updateEffects(dt); }
   renderer.render(scene, camera);
 }
