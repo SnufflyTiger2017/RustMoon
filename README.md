@@ -3,7 +3,7 @@
 A 3D outlaw shooter that runs in the browser. The whole game is in one file, `index.html`. It needs an internet connection, because the 3D library (three.js) and the fonts load from the web.
 
 ## Crews
-Skulls, Vipers, Wolves and Ravens. Each has its own outfit, four guns and a knife.
+Skulls, Vipers, Wolves and Ravens. Each has its own outfit, four guns and a knife. People are sculpted in code, with faces, folded cloth and elbows that bend to reach the gun. The nearest ones are drawn in full detail, and the game lowers that number by itself on slower computers.
 
 ## Modes
 - **Team Battle:** your crew against its rival, first to 25
