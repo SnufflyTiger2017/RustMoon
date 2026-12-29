@@ -732,17 +732,23 @@ const OUTFITS = [
    functions make the gun in your hands, the ones other people carry, and the ones you find. */
 const shine = (() => {                                                // metal only looks like metal if it has something to reflect, so give it a tiny pretend room
   const room = new THREE.Scene(), panel = (c, w, h, x, y, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); room.add(m); };
-  room.background = new THREE.Color(0x3a3436); panel(0xffffff, 8, 3, 0, 9, 0); panel(0xffe2c0, 3, 7, -9, 2, 2); panel(0xcfe0ff, 3, 7, 9, 2, -2); panel(0x141214, 20, 20, 0, -8, 0); panel(0xffffff, 6, 1, 0, 3, -9);
+  room.background = new THREE.Color(0x34363a); const lamp = (v, w, h, x, y, z, c = 0xffffff) => { panel(c, w, h, x, y, z); room.children[room.children.length - 1].material.color.multiplyScalar(v); };
+  lamp(5, 9, 2.2, 0, 9, 1); lamp(2.6, 1.6, 8, -9, 3, 2, 0xffe9d0); lamp(2.2, 1.6, 8, 9, 3, -2, 0xdfeaff); lamp(3, 7, .7, 0, 4, -9); lamp(1.6, 6, 1, 0, 5, 9); lamp(.5, 20, 20, 0, -8, 0, 0x8a7f74);
   const maker = new THREE.PMREMGenerator(renderer), map = maker.fromScene(room, .03).texture; maker.dispose(); return map;
 })();
 const grain = (() => {                                                // wood grain: long wobbly streaks, a little darker or lighter
   const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#e9e2da'; g.fillRect(0, 0, 256, 128);
   for (let i = 0; i < 70; i++) { g.strokeStyle = `rgba(${i % 3 ? '70,35,15' : '255,240,220'},${rand(.08, .3)})`; g.lineWidth = rand(.6, 2.6); const y = rand(0, 128), w = rand(1, 6), p = rand(0, 6); g.beginPath(); for (let x = 0; x <= 256; x += 8) g.lineTo(x, y + Math.sin(x / 40 + p) * w); g.stroke(); }
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3); return t;
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
+})();
+const scratches = (() => {                                            // tiny scratches and grit, so light doesn't slide off perfectly
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#c8c8c8'; g.fillRect(0, 0, 256, 256); for (let i = 0; i < 9000; i++) { const v = Math.floor(rand(150, 256)); g.fillStyle = `rgba(${v},${v},${v},.5)`; g.fillRect(rand(0, 256), rand(0, 256), rand(1, 9), 1); }
+  for (let i = 0; i < 26; i++) { g.strokeStyle = `rgba(90,90,90,${rand(.2, .6)})`; g.lineWidth = rand(.4, 1.1); const x = rand(0, 256), y = rand(0, 256); g.beginPath(); g.moveTo(x, y); g.lineTo(x + rand(-50, 50), y + rand(-14, 14)); g.stroke(); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 })();
 const stuff = (color, roughness, metalness = 0, extra) => new THREE.MeshStandardMaterial({ color, roughness, metalness, envMap: shine, envMapIntensity: metalness ? 1.15 : .45, ...extra });
-const M = { steel: stuff(0x4a4e57, .36, .9), black: stuff(0x1c1d21, .55, .15), rubber: stuff(0x141416, .95), silver: stuff(0xc9cdd6, .22, 1), brass: stuff(0xe0a83e, .28, 1), wood: stuff(0x8f4a22, .5, 0, { map: grain }), dark: stuff(0x5a2f18, .5, 0, { map: grain }),
-  dot: stuff(0xff2a1a, .4, 0, { emissive: 0xff2a1a }), olive: stuff(0x59633a, .7, .1), red: stuff(0xc3352a, .5), sand: stuff(0xa98d62, .75), yellow: stuff(0xe2b933, .6), hole: stuff(0x060607, 1), glass: stuff(0x3f6fae, .05, .6, { emissive: 0x16305a }) };
+const worn = { roughnessMap: scratches }, grit = { bumpMap: scratches, bumpScale: .0006, roughnessMap: scratches };
+const M = { steel: stuff(0x5d626c, .42, .92, worn), black: stuff(0x25272c, .62, .2, grit), rubber: stuff(0x17181a, .95, 0, grit), silver: stuff(0xd6d9de, .27, 1, worn), brass: stuff(0xe2ab45, .32, 1, worn), wood: stuff(0x9a5326, .42, 0, { map: grain, bumpMap: grain, bumpScale: .0008 }), dark: stuff(0x64351b, .42, 0, { map: grain, bumpMap: grain, bumpScale: .0008 }),
+  dot: stuff(0xff2a1a, .4, 0, { emissive: 0xff2a1a }), olive: stuff(0x474f2c, .7, .1, grit), red: stuff(0xc3352a, .45, 0, grit), sand: stuff(0xb39768, .72, 0, grit), yellow: stuff(0xe2b933, .55), hole: stuff(0x070708, 1), glass: stuff(0x274a78, .06, .75, { emissive: 0x0b1a30 }) };
 const MODELS = {   // move('name', x, y, z) starts a piece that can move by itself, measured from its own hinge point
   rifle({ part, tube, cone, cut, move, guard }) {
     cut([[.19, .045], [.19, -.045], [-.19, -.045], [-.2, .03], [-.16, .05]], .058, M.steel); cut([[.185, .045], [.165, .068], [-.13, .07], [-.15, .045]], .046, M.steel, 0, .008); for (let k = 0; k < 4; k++) part(.049, .006, .008, M.black, 0, .071, .1 - k * .055);
@@ -853,49 +859,178 @@ MODELS.lever = ({ part, tube, cone, cut, move, guard }) => {           // an out
   const l = move('lever', 0, -.045, .03); const loop = new THREE.TorusGeometry(.043, .006, 8, 22).scale(1.35, 1, 1).rotateY(Math.PI / 2); l.part(0, 0, 0, M.steel, 0, -.062, .1).geometry = loop; l.part(.011, .012, .06, M.steel, 0, -.03, .02).rotation.x = .5; l.part(.01, .01, .055, M.steel, 0, -.05, .045);
   const c = move('shell', 0, -.08, 0, 'ghost'); c.tube(.0085, .05, 0, 0, .025, M.brass); c.cone(.0075, .003, .02, 0, 0, -.025, M.red);
 };
-MODELS.minigun = ({ part, tube, cut, move, guard }) => {               // six barrels that really spin
-  tube(.066, .2, 0, .0, .12, M.steel); tube(.075, .05, 0, 0, -.06, M.black); part(.06, .1, .22, M.black, 0, .02, .22); cut([[.1, -.05], [.145, -.05], [.17, -.165], [.115, -.175]], .036, M.black, 0, .008); guard(.06, -.082); part(.03, .025, .26, M.steel, 0, .12, .02); for (const z of [-.09, .13]) part(.024, .07, .024, M.steel, 0, .09, z); part(.03, .1, .04, M.black, -.075, -.05, -.2).rotation.z = -.3;
-  const b = move('barrels', 0, 0, -.11); ring(6, .04, (x, y) => { b.tube(.0125, .58, x, y, 0, M.steel); b.tube(.0095, .003, x, y, -.5795, M.hole); }); b.tube(.014, .56, 0, 0, 0, M.black); for (const z of [-.12, -.33, -.54]) b.tube(.058, .018, 0, 0, z, M.black);
-  const m = move('mag', .1, -.1, .05); m.part(.1, .15, .19, M.olive, .02, 0, 0); m.part(.104, .015, .194, M.yellow, .02, .04, 0); for (let k = 0; k < 5; k++) m.tube(.009, .05, -.022 - k * .006, .085 + k * .012, .025, M.brass);
+MODELS.minigun = t => {                                               // six barrels that really spin
+  const { part, tube, cut, guard, turn, wire, move, frozen } = t;
+  turn([[0, 0], [0, .05], [.012, .06], [.03, .066], [.05, .066], [.053, .061], [.06, .061], [.063, .066], [.073, .066], [.076, .061], [.083, .061], [.086, .066], [.096, .066], [.099, .061], [.106, .061], [.109, .066], [.17, .066], [.176, .076], [.215, .076], [.225, .068], [.225, 0]], M.steel, 0, 0, .12);
+  turn([[0, 0], [0, .03], [.006, .036], [.09, .036], [.096, .03], [.11, .03], [.11, 0]], M.black, 0, .0, .23); part(.066, .075, .16, M.black, 0, .025, .27); cut([[.36, .05], [.38, .03], [.38, -.02], [.34, -.035], [.33, .05]], .05, M.steel);
+  cut([[.1, -.05], [.145, -.05], [.17, -.165], [.115, -.175]], .036, M.black, 0, .008); guard(.06, -.082); part(.007, .03, .009, M.silver, 0, -.07, .06);
+  wire([[0, .068, .14], [0, .125, .13], [0, .135, .06], [0, .135, -.04], [0, .125, -.1], [0, .072, -.105]], .011, M.steel); if (!frozen) for (let k = 0; k < 9; k++) turn([[0, .0112], [.002, .0148], [.008, .0148], [.01, .0112]], M.rubber, 0, .1352, .065 - k * .0125, 24);
+  part(.03, .1, .04, M.black, -.078, -.05, -.2).rotation.z = -.3;
+  const b = move('barrels', 0, 0, -.11), seg = frozen ? 8 : 26;
+  ring(6, .04, (x, y) => { b.turn([[0, 0], [0, .0155], [.03, .0155], [.036, .0125], [.5, .0115], [.502, .0145], [.565, .0145], [.575, .0125], [.58, .0105], [.58, .0075], [.565, .0072], [.565, 0]], M.steel, x, y, 0, seg); if (!frozen) { b.tube(.0072, .002, x, y, -.566, M.hole); for (let k = 0; k < 4; k++) b.tube(.0149, .003, x, y, -.51 - k * .013, M.hole); } });
+  b.turn([[0, 0], [0, .015], [.55, .012], [.558, .006], [.558, 0]], M.black, 0, 0, 0, seg);
+  for (const z of [.02, .22, .43, .5]) b.turn([[0, 0], [0, .05], [.003, .0585], [.015, .0585], [.018, .05], [.018, 0]], z === .22 ? M.steel : M.black, 0, 0, -z, frozen ? 14 : 48); if (!frozen) for (const z of [.0, .2, .41]) ring(6, .053, (x, y, a) => b.tube(.0042, .004, Math.sin(a + .52) * .05, Math.cos(a + .52) * .05, -z - .018, M.silver));
+  const m = move('mag', .1, -.1, .05); m.part(.1, .15, .19, M.olive, .02, 0, 0); m.part(.104, .012, .194, M.steel, .02, .072, 0); if (!frozen) { for (const y of [-.055, -.02, .015]) m.part(.106, .006, .196, M.olive, .02, y, 0); m.part(.012, .05, .03, M.steel, .074, .05, 0); m.part(.02, .006, .05, M.steel, .077, .028, 0); m.wire([[.02, .078, -.05], [.02, .1, -.045], [.02, .104, 0], [.02, .1, .045], [.02, .078, .05]], .0045, M.steel); m.label(.17, .05, .0745, -.01, 0, (g, w, h) => { g.fillStyle = '#e2b933'; g.fillRect(0, 0, w, h); g.fillStyle = '#191a12'; for (let i = -1; i < 9; i++) { g.beginPath(); g.moveTo(i * 70, h); g.lineTo(i * 70 + 35, h); g.lineTo(i * 70 + 75, h * .72); g.lineTo(i * 70 + 40, h * .72); g.fill(); } g.font = '800 74px Barlow, Arial'; g.textAlign = 'center'; g.fillText('120 ROUNDS', w / 2, h * .56); }); }
+  for (let k = 0; k < (frozen ? 5 : 9); k++) { const u = k / 8, x = -.012 - u * .075, y = .084 + Math.sin(u * 3.1) * .05; m.turn([[0, 0], [0, .0088], [.005, .0088], [.006, .0075], [.009, .0088], [.042, .0085], [.05, .006], [.05, .0055], [.066, .002], [.068, 0]], M.brass, x, y, .03, frozen ? 7 : 20); if (!frozen) m.part(.017, .004, .016, M.black, x, y, .012); }      // the belt of bullets
 };
-MODELS.crossbow = ({ part, tube, cut, move, guard }) => {
-  cut([[.4, .03], [.42, -.1], [.39, -.108], [.22, -.03], [.12, -.038], [-.42, -.022], [-.42, .02], [.2, .034]], .04, M.dark, 0, .008); cut([[.09, -.03], [.135, -.03], [.17, -.165], [.115, -.176]], .034, M.dark, 0, .008); guard(.045, -.066); part(.012, .01, .5, M.steel, 0, .024, -.16); tube(.014, .16, 0, .082, .1, M.black); tube(.012, .002, 0, .082, .101, M.glass); for (const z of [.06, -.02]) part(.012, .05, .014, M.black, 0, .055, z);
-  for (const s of [-1, 1]) for (let k = 0; k < 6; k++) part(.066, .03 - k * .002, .018, M.black, s * (.035 + k * .056), .008, -.4 + k * k * .0055).rotation.y = s * -(.1 + k * .11); tube(.03, .012, 0, -.02, -.44, M.steel).scale.set(1, 1.5, 1);
-  const line = (tool, x1, z1, x2, z2) => { const l = Math.hypot(x2 - x1, z2 - z1), p = tool.part(l, .0045, .0045, M.sand, (x1 + x2) / 2, 0, (z1 + z2) / 2); p.rotation.y = -Math.atan2(z2 - z1, x2 - x1); };
-  const slack = move('slack', 0, .02, 0, 'empty'), tight = move('tight', 0, .02, 0, 'loaded'); for (const s of [-1, 1]) { line(slack, 0, -.24, s * .33, -.265); line(tight, 0, .0, s * .33, -.265); }
-  const r = move('round', 0, .036, 0, 'loaded'); r.tube(.0055, .42, 0, 0, 0, M.wood); r.cone(.011, .001, .04, 0, 0, -.42, M.steel); for (const a of [0, 2.1, 4.2]) r.part(.002, .026, .06, M.red, Math.sin(a) * .014, Math.cos(a) * .014, -.03).rotation.z = -a;
+MODELS.crossbow = t => {
+  const { part, tube, cut, turn, wire, move, guard, screw, frozen } = t, seg = frozen ? 10 : 36;
+  cut([[.4, .034], [.425, .02], [.42, -.1], [.39, -.108], [.3, -.055], [.22, -.03], [.12, -.038], [-.1, -.036], [-.42, -.024], [-.42, .012], [.2, .02]], .042, M.dark, 0, .009); part(.044, .125, .014, M.rubber, 0, -.04, .421); cut([[.09, -.03], [.135, -.03], [.172, -.165], [.158, -.178], [.113, -.176]], .034, M.dark, 0, .009); guard(.045, -.066); part(.007, .032, .009, M.silver, 0, -.056, .045);
+  for (const s of [-1, 1]) part(.011, .014, .5, M.steel, s * .0095, .02, -.16); part(.03, .008, .5, M.black, 0, .012, -.16); part(.03, .03, .07, M.steel, 0, .036, .03); part(.034, .012, .02, M.black, 0, .054, .03);
+  // the bow: a metal block, two bent limbs and a wheel on each end
+  cut([[-.36, .03], [-.36, -.03], [-.44, -.026], [-.455, .0], [-.44, .03]], .07, M.steel, 0, .008);
+  for (const s of [-1, 1]) {
+    for (const y of [.018, -.008]) { const l = wire([[s * .03, 0, -.41], [s * .12, 0, -.395], [s * .21, 0, -.355], [s * .29, 0, -.3], [s * .335, 0, -.262]], frozen ? .009 : .0085, M.black); l.scale.y = .62; l.position.y = y; }
+    turn([[0, 0], [0, .02], [.002, .024], [.005, .024], [.007, .019], [.011, .019], [.013, .024], [.016, .024], [.018, .02], [.018, 0]], M.silver, 0, 0, 0, seg).rotation.x = Math.PI / 2; const w = t.last = null;
+    if (!frozen) { screw(s * .0365, .012, -.4); screw(s * .0365, -.014, -.4); screw(s * .0225, -.012, .1, .005); screw(s * .0225, -.02, -.2, .005); }
+  }
+  wire([[-.034, -.004, -.45], [-.04, -.006, -.5], [0, -.008, -.53], [.04, -.006, -.5], [.034, -.004, -.45]], .0055, M.steel);                                  // foot loop
+  turn([[0, 0], [0, .0205], [.004, .0225], [.04, .0225], [.046, .0165], [.13, .0155], [.136, .019], [.176, .0205], [.18, .019], [.18, .0165], [.174, .016], [.174, 0]], M.black, 0, .09, .125, seg); if (!frozen) { tube(.0185, .0015, 0, .09, .1265, M.glass); tube(.0158, .0015, 0, .09, -.0488, M.glass); turn([[0, .0], [0, .009], [.002, .0105], [.013, .0105], [.014, 0]], M.black, 0, .113, .06, 24).rotation.x = Math.PI / 2; for (let k = 0; k < 14; k++) part(.002, .006, .0015, M.steel, Math.sin(k * .449) * .0232, .09 + Math.cos(k * .449) * .0232, .1); }
+  for (const z of [.075, .0]) { part(.014, .034, .016, M.steel, 0, .062, z); turn([[0, .0155], [0, .0195], [.014, .0195], [.014, .0155]], M.steel, 0, .09, z + .007, seg); if (!frozen) screw(.0195, .09, z, .004); }
+  if (!frozen) { for (let k = 0; k < 3; k++) { const x = -.014 + k * .014; tube(.004, .32, x, -.052, .0, M.wood); t.cone(.0065, .001, .03, x, -.052, -.32, M.steel); for (const a of [0, 2.1, 4.2]) part(.0012, .013, .04, k === 1 ? M.red : M.yellow, x + Math.sin(a) * .008, -.052 + Math.cos(a) * .008, -.03).rotation.z = -a; } part(.05, .016, .03, M.black, 0, -.05, -.06); part(.05, .016, .03, M.black, 0, -.05, -.26); }       // spare bolts underneath
+  const string = (tool, x1, z1, x2, z2) => { const l = Math.hypot(x2 - x1, z2 - z1), p = tool.tube(frozen ? .003 : .0021, l, (x1 + x2) / 2, 0, (z1 + z2) / 2 + l / 2, M.sand); p.rotation.set(0, Math.atan2(x1 - x2, z1 - z2), 0); };
+  const slack = move('slack', 0, .02, 0, 'empty'), tight = move('tight', 0, .02, 0, 'loaded'); for (const s of [-1, 1]) { string(slack, 0, -.24, s * .333, -.262); string(tight, 0, .0, s * .333, -.262); }
+  const r = move('round', 0, .034, 0, 'loaded'); r.tube(.0052, .4, 0, 0, 0, M.wood); r.turn([[0, 0], [0, .0058], [.012, .0062], [.016, .0095], [.045, .001], [.045, 0]], M.silver, 0, 0, -.4, frozen ? 6 : 24); for (const a of [2.1, 4.2, 0]) r.part(.0014, .012, .05, a ? M.red : M.yellow, Math.sin(a) * .01, Math.cos(a) * .01, -.035).rotation.z = -a; r.tube(.006, .012, 0, 0, .004, M.black);
 };
 MODELS.akimbo = t => {                                                // the pistol recipe, twice. The second one is built with everything shifted left
   const gap = t.frozen ? -.2 : -.44, shift = m => (...a) => { const o = t[m](...a); o.position.x += gap; return o; };
   pistolRecipe(t, { front: -.2, slideMat: M.silver, gripMat: M.dark }); const again = { part: shift('part'), tube: shift('tube'), cone: shift('cone'), cut: shift('cut'), guard: shift('guard') };
   pistolRecipe({ ...again, move: (name, x, y, z) => { const g = t.move(name + '2', x + gap, y, z); return g; } }, { front: -.2, slideMat: M.silver, gripMat: M.dark });
 };
-MODELS.throwing = ({ part, move }) => {                               // three small blades held like a fan
-  const f = move('fan', 0, -.1, .06, 'loaded'); [-.32, 0, .32].forEach((a, i) => { const c = Math.cos(a), s = Math.sin(a), blade = f.cut([[.05, -.012], [.05, .012], [-.02, .016], [-.2, .0], [-.02, -.016]], .006, i === 1 ? M.silver : M.steel, 0, .002); blade.rotation.y = a; blade.position.y = i * .008; const h = f.part(.012, .014, .06, M.black, 0, i * .008, .04); h.rotation.y = a; });
+MODELS.throwing = t => {                                              // three small blades held like a fan
+  const f = t.move('fan', -.01, -.075, .05, 'loaded'); [-.36, 0, .36].forEach((a, i) => {
+    const own = [], put = m => { m.position.applyAxisAngle(UP, a); m.position.y += i * .012; const q = m.quaternion.clone(); m.quaternion.setFromAxisAngle(UP, a).multiply(q); own.push(m); };
+    put(f.cut([[.02, -.015], [.02, .015], [.0, .02], [-.13, .022], [-.21, .012], [-.262, 0], [-.21, -.012], [-.13, -.022], [.0, -.02]], .0065, i === 1 ? M.silver : M.steel, 0, .0026)); own[0].rotation.set(0, 0, 0); own[0].quaternion.setFromAxisAngle(UP, a).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), Math.PI / 2));
+    if (!t.frozen) { put(f.part(.008, .0078, .1, M.steel, 0, 0, -.09)); for (let k = 0; k < 3; k++) put(f.part(.009, .0074, .009, M.hole, 0, 0, -.02 - k * .016)); for (let k = 0; k < 9; k++) put(f.turn([[0, .0084], [.0015, .01], [.0055, .01], [.007, .0084]], i === 1 ? M.red : M.rubber, 0, 0, .092 - k * .0074, 18)); }
+    put(f.part(.014, .01, .075, M.black, 0, 0, .055)); put(f.turn([[0, .007], [.002, .0125], [.004, .0125], [.006, .007]], M.steel, 0, 0, .108, t.frozen ? 8 : 24));
+  });
 };
+/* EXTRAS: small things that only the fine version gets. Screws, pins, buttons, lettering.
+   You hardly notice them one by one, but together they are what makes a model look real. */
+const EXTRAS = {
+  carbine({ part, tube, cut, turn, wire, screw, label, on }) {
+    for (const s of [-1, 1]) { for (const [z, y] of [[.125, -.02], [.075, -.028], [-.13, -.03], [.03, -.03]]) screw(s * .0262, y, z, .0045, M.steel); label(.1, .012, s * .0256, -.02, -.05, words('OUTLAW ARMS  CAL .300')); for (let k = 0; k < 7; k++) screw(s * .0268, .034, -.19 - k * .042, .0028, M.black); }
+    turn([[0, 0], [0, .009], [.004, .0105], [.022, .0105], [.026, .0085], [.026, 0]], M.black, .028, .03, .125).rotation.y = -.5; cut([[.035, .008], [.035, .03], [-.055, .03], [-.055, .008]], .003, M.black, .0325, .001).rotation.z = -.5; part(.003, .016, .06, M.silver, .0262, .02, -.04); for (let k = 0; k < 3; k++) part(.0034, .004, .01, M.hole, .0265, .02, -.02 - k * .017);
+    part(.062, .01, .028, M.black, 0, .052, .178); part(.02, .014, .012, M.steel, -.03, .052, .186); part(.004, .026, .014, M.steel, -.027, .0, .0); turn([[0, 0], [0, .006], [.004, .006], [.005, 0]], M.steel, .0265, -.028, .015, 20).rotation.y = -Math.PI / 2;
+    cut([[-.36, -.034], [-.42, -.034], [-.4, -.105], [-.375, -.108]], .03, M.black, 0, .008); for (let k = 0; k < 6; k++) part(.032, .004, .034, M.rubber, 0, -.048 - k * .0095, -.392 + k * .0008);
+    turn([[0, .0125], [.004, .018], [.03, .018], [.034, .0125]], M.steel, 0, .012, -.485); wire([[-.018, -.03, -.45], [-.022, -.045, -.45], [0, -.055, -.45], [.022, -.045, -.45], [.018, -.03, -.45]], .0028, M.steel);
+    for (let k = 0; k < 5; k++) part(.02, .004, .01, M.hole, 0, .0, .2 + k * .0135); for (let k = 0; k < 9; k++) part(.0395, .004, .0135, M.rubber, 0, .03 - k * .014, .4325); part(.04, .012, .05, M.steel, 0, -.004, .3); for (const s of [-1, 1]) { part(.002, .05, .045, M.hole, s * .0182, -.03, .385); screw(s * .0205, .11, .02, .004); screw(s * .0205, .08, .02, .004); }
+    turn([[0, 0], [0, .0075], [.003, .009], [.012, .009], [.014, 0]], M.black, .024, .095, .02).rotation.y = -Math.PI / 2; for (let k = 0; k < 7; k++) part(.0365, .0045, .036, M.rubber, 0, -.07 - k * .0155, .121 + k * .0052);
+    const m = on('mag'); for (const s of [-1, 1]) { m.part(.002, .1, .012, M.hole, s * .0137, -.075, .014); for (let k = 0; k < 6; k++) m.tube(.0042, .0025, s * .0142, -.035 - k * .016, .014 - k * .0004, M.brass).rotation.z = 0; } for (let k = 0; k < 2; k++) { m.turn([[0, 0], [0, .0045], [.03, .0045], [.036, .003], [.046, .0008], [.046, 0]], M.brass, -.004 + k * .008, .02 + k * .004, .022, 20); }
+  },
+  burst({ part, tube, cut, turn, wire, screw, label, on }) {
+    for (const s of [-1, 1]) { for (const [z, y] of [[.4, .03], [.4, -.07], [.2, -.07], [.2, .04], [-.02, .04], [-.02, -.03], [-.26, .0]]) screw(s * .0272, y, z, .005, M.steel); label(.12, .02, s * .0274, .032, .12, words('BR-3  TRIPLE', '#3a2f1c')); part(.0016, .003, .42, M.hole, s * .0272, .0, .12); cut([[.17, -.02], [.17, -.045], [-.02, -.04], [-.05, -.02]], .002, M.black, s * .0268, .0005); for (let k = 0; k < 7; k++) part(.003, .02, .004, M.hole, s * .027, -.04, -.1 - k * .014); }
+    part(.012, .012, .04, M.black, -.03, -.03, .07); turn([[0, 0], [0, .007], [.005, .007], [.007, .004], [.007, 0]], M.red, .031, -.03, .06, 22).rotation.y = -Math.PI / 2; for (let k = 0; k < 8; k++) part(.058, .006, .006, M.rubber, 0, -.088 + k * .018, .454);
+    for (let k = 0; k < 12; k++) part(.024, .006, .009, M.black, 0, .07, .16 - k * .024); turn([[0, .0195], [.002, .024], [.012, .024], [.014, .0195]], M.steel, 0, .118, .1); turn([[0, .0195], [.002, .024], [.012, .024], [.014, .0195]], M.steel, 0, .118, -.05); turn([[0, 0], [0, .011], [.003, .0125], [.014, .0125], [.016, 0]], M.black, 0, .136, .03).rotation.x = Math.PI / 2; turn([[0, 0], [0, .011], [.003, .0125], [.014, .0125], [.016, 0]], M.black, .018, .118, .03).rotation.y = -Math.PI / 2; for (let k = 0; k < 16; k++) part(.0022, .006, .03, M.rubber, Math.sin(k * .393) * .0235, .118 + Math.cos(k * .393) * .0235, .15).rotation.z = -k * .393;
+    for (let k = 0; k < 7; k++) part(.038, .0045, .04, M.rubber, 0, -.066 - k * .0155, .113 + k * .005); turn([[0, .0118], [.004, .016], [.02, .016], [.024, .0118]], M.steel, 0, .008, -.33); const m = on('mag'); for (const s of [-1, 1]) for (let k = 0; k < 5; k++) m.part(.002, .008, .05, M.hole, s * .0142, -.02 - k * .024, -.002);
+  },
+  lever({ part, tube, cut, turn, wire, screw, label, on }) {
+    const scroll = (g, w, h) => { g.strokeStyle = '#4a2f0c'; g.lineWidth = 7; g.strokeRect(12, 12, w - 24, h - 24); g.lineWidth = 5; for (let k = 0; k < 4; k++) for (const f of [-1, 1]) { g.beginPath(); for (let a = 0; a < 9; a += .25) { const r = 6 + a * h * .034, x = w * (.17 + k * .22) + Math.cos(a * f + k) * r, y = h / 2 + f * h * .06 + Math.sin(a * f + k) * r; a ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); } };      // engraved curls
+    for (const s of [-1, 1]) { label(.17, .062, s * .0224, -.004, .015, scroll); for (const [z, y] of [[.115, .022], [.115, -.03], [-.1, .03], [-.1, -.035]]) screw(s * .0225, y, z, .005, M.brass); for (let i = 0; i < 7; i++) for (let k = 0; k < 4; k++) { const q = part(.002, .0022, .03, M.hole, s * .0225, -.03 + k * .011, -.17 - i * .031); q.rotation.x = .7; const q2 = part(.002, .0022, .03, M.hole, s * .0225, -.03 + k * .011, -.17 - i * .031); q2.rotation.x = -.7; } }
+    turn([[0, 0], [0, .011], [.002, .013], [.004, .011], [.004, 0]], M.steel, .0235, -.015, .06, 30).rotation.y = -Math.PI / 2; wire([[-.024, .005, .1], [-.036, -.005, .108], [-.038, -.025, .1], [-.03, -.032, .09], [-.024, -.01, .092]], .0022, M.steel, true);      // saddle ring
+    for (const z of [-.5, -.64]) { turn([[0, .0], [0, .0195], [.002, .021], [.012, .021], [.014, .0195], [.014, 0]], M.brass, 0, .032, z); turn([[0, 0], [0, .0145], [.012, .0145], [.012, 0]], M.brass, 0, -.004, z); } wire([[-.013, .055, -.755], [-.015, .072, -.755], [0, .084, -.755], [.015, .072, -.755], [.013, .055, -.755]], .0025, M.steel); part(.028, .02, .004, M.steel, 0, .066, -.165); part(.004, .01, .006, M.hole, 0, .074, -.165); part(.004, .004, .004, M.brass, 0, .07, -.752);
+    cut([[.13, .034], [.2, .014], [.2, .008], [.13, .026]], .016, M.brass, 0, .002); for (const y of [-.05, -.12]) turn([[0, 0], [0, .005], [.003, .005], [.004, 0]], M.steel, 0, y, .4695, 20).rotation.y = Math.PI; const h = on('hammer'); for (let k = 0; k < 5; k++) h.part(.0125, .002, .003, M.hole, 0, .0515 - k * .0004, .02 + k * .005);
+  },
+  minigun({ part, tube, turn, wire, screw, label }) {
+    wire([[.05, .04, .2], [.085, .06, .16], [.09, .05, .06], [.07, .03, -.02]], .006, M.red); wire([[.05, .02, .21], [.095, .035, .16], [.098, .03, .06], [.074, .012, -.02]], .006, M.rubber); for (let k = 0; k < 10; k++) { const a = k * .628; tube(.0045, .004, Math.sin(a) * .068, Math.cos(a) * .068, -.092, M.silver); } for (const s of [-1, 1]) { for (const z of [.21, .33]) for (const y of [-.0, .05]) screw(s * .0342, y, z, .005); label(.09, .02, s * .0338, .026, .27, words('RAZOR SIX', '#e2b933')); }
+    turn([[0, 0], [0, .018], [.003, .02], [.02, .02], [.024, .016], [.024, 0]], M.steel, -.05, -.045, .14); for (let k = 0; k < 6; k++) part(.034, .005, .042, M.rubber, -.078 + (k - 2.5) * .0046, -.05 + (k - 2.5) * -.0145, -.2).rotation.z = -.3; for (let k = 0; k < 6; k++) part(.038, .0045, .042, M.rubber, 0, -.075 - k * .0155, .128 + k * .0045); part(.018, .018, .008, M.red, 0, .04, .354);
+  },
+  rifle({ part, screw, label, turn }) { for (const s of [-1, 1]) { for (const [z, y] of [[.15, -.02], [.06, -.03], [-.03, -.03], [-.16, -.01]]) screw(s * .0295, y, z, .0045, M.steel); label(.1, .016, s * .0294, .0, .1, words('RUSTWORKS 47')); } turn([[0, .013], [.003, .0165], [.012, .0165], [.015, .013]], M.steel, 0, .018, -.5); },
+  pump({ screw, label, part }) { for (const s of [-1, 1]) { for (const z of [.11, .06, -.12]) screw(s * .0255, -.03, z, .0045, M.steel); } label(.12, .016, .0254, -.018, .06, words('LAWBREAKER 12')); for (let k = 0; k < 7; k++) part(.045, .005, .023, M.black, 0, -.03 - k * .019, .4565); },
+  revolver({ screw, label }) { for (const s of [-1, 1]) { screw(s * .02, .03, .09, .004, M.steel); screw(s * .0175, -.12, .135, .006, M.brass); label(.17, .014, s * .0113, .016, -.25, words('SIX SINS .44 MAGNUM', '#33353b')); } },
+  rocket({ screw, label }) { label(.22, .05, -.0704, .05, -.2, words('THIS WAY UP', '#e8e2c4')); for (const z of [.0, -.24]) for (const s of [-1, 1]) screw(s * .02, -.035, z, .005); },
+  smg({ screw, label }) { for (const s of [-1, 1]) for (const z of [.12, .02, -.08]) screw(s * .0222, -.035, z, .0045, M.steel); label(.1, .016, -.0223, -.02, .06, words('VIPER 9')); },
+  sawed({ screw, label }) { for (const s of [-1, 1]) for (const z of [-.05, .06]) screw(s * .0368, -.02, z, .005, M.brass); },
+  sniper({ screw, label, turn, part }) { for (const s of [-1, 1]) for (const z of [.2, .0, -.2, -.33]) screw(s * .0232, -.02, z, .0045, M.steel); label(.12, .016, -.0234, -.005, -.12, words('LONG GOODBYE', '#4a3a22')); for (let k = 0; k < 18; k++) part(.002, .003, .02, M.rubber, Math.sin(k * .349) * .0265, .098 + Math.cos(k * .349) * .0265, .17).rotation.z = -k * .349; },
+  grenade({ screw, label }) { for (const s of [-1, 1]) { screw(s * .0285, .03, .11, .005); screw(s * .0285, -.03, .11, .005); } label(.1, .02, -.0284, .0, .07, words('BIG SIX')); },
+  knife({ screw, part }) { for (let k = 0; k < 7; k++) for (const s of [-1, 1]) part(.0015, .03, .003, M.hole, s * .0134, -.11, .05 + k * .0145); },
+  fang({ part, screw, turn }) { for (const q of [-1, 1]) for (const z of [.05, .1, .15]) screw(q * .0132, -.111, z, .005, M.brass); turn([[0, .02], [.003, .026], [.009, .026], [.012, .02]], M.steel, 0, -.11, .031); for (let k = 0; k < 8; k++) part(.0275, .036, .0035, M.rubber, 0, -.111, .045 + k * .0145); },
+};
+function pistolExtras({ part, tube, cut, turn, screw, label, on }, name, { front, wide = .028, tall = 0, wood = false }, x = 0, slideName = 'slide') {
+  const top = .024 + tall, s = on(slideName);
+  for (const q of [-1, 1]) {
+    for (const [z, y] of [[.055, -.008], [.02, -.012]]) screw(x + q * (wide / 2 + .0008), y, z, .0035, M.steel); s.label(.08, .011, q * (wide / 2 + .0021), -.006, front * .45, words(name, '#b9bcc4')); for (let k = 0; k < 7; k++) { const f = s.part(.0022, .028 + tall, .0028, M.black, q * (wide / 2 + .0012), tall / 2, front + .03 + k * .0065); f.rotation.x = .25; }
+    if (wood) { screw(x + q * (wide / 2 + .0036), -.1, .112, .0075, M.brass); for (let i = 0; i < 9; i++) for (const a of [.75, -.75]) part(.0012, .0018, .036, M.hole, x + q * (wide / 2 + .0033), -.065 - i * .0115, .1 + i * .0042).rotation.x = a; } else for (let i = 0; i < 8; i++) for (let k = 0; k < 4; k++) part(.0024, .0042, .0042, M.rubber, x + q * (wide / 2 + .0032), -.06 - i * .0135, .083 + k * .0085 + i * .0046);
+  }
+  part(.004, .008, .034, M.steel, x - wide / 2 - .002, .003, .04); turn([[0, 0], [0, .0048], [.003, .0048], [.004, 0]], M.black, x - wide / 2 - .002, -.045, .058, 18).rotation.y = Math.PI / 2; part(.006, .01, .014, M.steel, x - wide / 2 - .002, .004, .085); cut([[.075, .012], [.1, .012], [.122, .0], [.118, -.012], [.085, -.02]], wide * .7, M.black, x, .004);
+  turn([[0, 0], [0, .0055], [.004, .0055], [.004, 0]], M.silver, x, .014, front - .001, 18); turn([[0, .0095], [0, .011], [.004, .011], [.004, .0095]], M.steel, x, .034, front, 26); s.part(.003, .012, .044, M.silver, wide / 2 + .0016, .012, -.035); s.part(.0045, .004, .02, M.steel, wide / 2 + .0016, .002, -.005); s.part(wide * .55, .0025, Math.abs(front) * .75, M.black, 0, top + .0008, front * .42);
+  for (const q of [-1, 1]) s.part(.0026, .0026, .001, M.dot, q * .008, top + .0065, .0975); s.part(.0026, .0026, .001, M.dot, 0, top + .007, front + .0265); part(.0035, .02, .005, M.steel, x, -.05, .0195); cut([[.098, .034], [.112, .034], [.12, .05], [.108, .052]], .008, M.steel, x, .002);
+}
+EXTRAS.pistol = t => pistolExtras(t, 'SIDEWINDER 9', { front: -.2 });
+EXTRAS.auto = t => { pistolExtras(t, 'HORNET AUTO', { front: -.21 }); for (let k = 0; k < 5; k++) t.part(.026, .0045, .03, M.rubber, 0, -.05 - k * .014, -.111 + k * .0012); };
+EXTRAS.cannon = t => { pistolExtras(t, 'JUDGE .50', { front: -.27, wide: .036, tall: .012, wood: true }); for (let k = 0; k < 8; k++) t.part(.022, .006, .012, M.black, 0, .079, -.05 - k * .023); };
+EXTRAS.akimbo = t => { pistolExtras(t, 'TWIN RAVEN', { front: -.2, wood: true }); pistolExtras(t, 'TWIN RAVEN', { front: -.2, wood: true }, -.44, 'slide2'); };
 function ring(n, r, f) { for (let i = 0; i < n; i++) f(Math.sin(i / n * 6.2832) * r, Math.cos(i / n * 6.2832) * r, i / n * 6.2832); }
+/* TWO LEVELS OF DETAIL. The gun in your hands is right in front of your eyes, so it gets the fine
+   version: rounded edges, smooth tubes, screws, engravings. The same gun across the map is a few
+   pixels tall, so it gets the simple version. Players can't tell, and the game stays fast. */
+let fine = false;
+function slab(w, h, d) {                                               // a box with rounded edges. Real objects never have razor-sharp edges, and the round part catches the light
+  const r = Math.min(w, h, d) * .24, R = Math.min(r, .0045), g = new THREE.BoxGeometry(1, 1, 1, 3, 3, 3), p = g.attributes.position, n = g.attributes.normal, half = [w / 2, h / 2, d / 2], v = [0, 0, 0];
+  for (let i = 0; i < p.count; i++) {
+    const at = [p.getX(i), p.getY(i), p.getZ(i)]; let l = 0; const c = at.map((q, k) => Math.sign(q) * (half[k] - R)); at.forEach((q, k) => { v[k] = Math.abs(q) > .4 ? Math.sign(q) : 0; l += v[k] * v[k]; }); l = Math.sqrt(l) || 1;
+    p.setXYZ(i, c[0] + v[0] / l * R, c[1] + v[1] / l * R, c[2] + v[2] / l * R); n.setXYZ(i, v[0] / l, v[1] / l, v[2] / l);
+  }
+  return g;
+}
+function turned(profile, seg = 32) {                                   // like clay on a potter's wheel: a list of [how far forward, how wide], spun round into a solid
+  const pos = [], nor = [], uv = [], idx = [];
+  for (let b = 0; b < profile.length - 1; b++) {
+    const [z0, r0] = profile[b], [z1, r1] = profile[b + 1], dz = z1 - z0, dr = r1 - r0, l = Math.hypot(dz, dr) || 1, nr = dz / l, nz = dr / l, start = pos.length / 3;
+    for (let i = 0; i <= seg; i++) { const a = i / seg * 6.28318, s = Math.sin(a), c = Math.cos(a); for (const [z, r] of [[z0, r0], [z1, r1]]) { pos.push(s * r, c * r, -z); nor.push(s * nr, c * nr, nz); uv.push(i / seg, z); } }
+    for (let i = 0; i < seg; i++) { const k = start + i * 2; idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); }                       // corner order matters: it tells the computer which side is the outside
+  }
+  const g = new THREE.BufferGeometry(), put = (name, a, n) => g.setAttribute(name, new THREE.Float32BufferAttribute(a, n)); put('position', pos, 3); put('normal', nor, 3); put('uv', uv, 2); g.setIndex(idx); return g;
+}
+function smooth(g, limit = .75) {                                      // blend the shading across gentle bends, but keep real corners crisp
+  if (g.index) g = g.toNonIndexed(); g.computeVertexNormals(); const p = g.attributes.position, n = g.attributes.normal, at = new Map(), key = i => Math.round(p.getX(i) * 2e4) + ',' + Math.round(p.getY(i) * 2e4) + ',' + Math.round(p.getZ(i) * 2e4), out = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) { const k = key(i); if (!at.has(k)) at.set(k, []); at.get(k).push(i); }
+  for (const list of at.values()) for (const i of list) { let x = 0, y = 0, z = 0; for (const j of list) { if (n.getX(i) * n.getX(j) + n.getY(i) * n.getY(j) + n.getZ(i) * n.getZ(j) > limit) { x += n.getX(j); y += n.getY(j); z += n.getZ(j); } } const l = Math.hypot(x, y, z) || 1; out[i * 3] = x / l; out[i * 3 + 1] = y / l; out[i * 3 + 2] = z / l; }
+  g.setAttribute('normal', new THREE.BufferAttribute(out, 3)); return g;
+}
 function outline(points, width, bevel) {                               // [z, y] corners -> a solid slab with softened edges
-  const s = new THREE.Shape(points.map(([z, y]) => new THREE.Vector2(z, y)));
-  const g = new THREE.ExtrudeGeometry(s, { depth: width - bevel * 2, bevelEnabled: bevel > 0, bevelSize: bevel, bevelOffset: -bevel, bevelThickness: bevel, bevelSegments: 2, curveSegments: 1 });
-  return g.translate(0, 0, -(width - bevel * 2) / 2).rotateY(-Math.PI / 2);
+  const s = new THREE.Shape();
+  if (fine) points.forEach((p, i) => {                                 // round every corner of the outline too
+    const a = points[(i + points.length - 1) % points.length], b = points[(i + 1) % points.length], la = Math.hypot(a[0] - p[0], a[1] - p[1]), lb = Math.hypot(b[0] - p[0], b[1] - p[1]), r = Math.min(.009, la * .35, lb * .35);
+    const x0 = p[0] + (a[0] - p[0]) / la * r, y0 = p[1] + (a[1] - p[1]) / la * r; i ? s.lineTo(x0, y0) : s.moveTo(x0, y0); s.quadraticCurveTo(p[0], p[1], p[0] + (b[0] - p[0]) / lb * r, p[1] + (b[1] - p[1]) / lb * r);
+  }); else points.forEach((p, i) => i ? s.lineTo(...p) : s.moveTo(...p));
+  const g = new THREE.ExtrudeGeometry(s, { depth: width - bevel * 2, bevelEnabled: bevel > 0, bevelSize: bevel, bevelOffset: -bevel, bevelThickness: bevel, bevelSegments: fine ? 5 : 2, curveSegments: fine ? 6 : 1 });
+  g.translate(0, 0, -(width - bevel * 2) / 2).rotateY(-Math.PI / 2); return fine ? smooth(g) : g;
+}
+const round = (r1, r2, len, b = Math.min(r1, r2, len) * .16) => turned([[-len / 2, 0], [-len / 2, r1 - b], [-len / 2 + b, r1], [len / 2 - b, r2], [len / 2, r2 - b], [len / 2, 0]], Math.max(r1, r2) > .03 ? 84 : Math.max(r1, r2) > .008 ? 56 : 32);
+function toolbox(g) {
+  const T = {
+    part: (w, h, d, mat, x, y, z) => mesh(fine && w && h && d ? slab(w, h, d) : box(w, h, d), mat, x, y, z, g),
+    cone: (r1, r2, len, x, y, z, mat, open) => mesh(fine && !open ? round(r1, r2, len) : new THREE.CylinderGeometry(r2, r1, len, fine ? 48 : 20, 1, !!open).rotateX(-Math.PI / 2), mat, x, y, z - len / 2, g),   // r1 is the end nearest you
+    tube: (r, len, x, y, z, mat) => { const m = mesh(fine ? round(r, r, len) : new THREE.CylinderGeometry(r, r, len, r > .02 ? 24 : 12).rotateX(-Math.PI / 2), mat, x, y, z - len / 2, g); m.rotation.order = 'YZX'; return m; },
+    cut: (points, w, mat, x = 0, bevel = .005) => mesh(outline(points, w, bevel), mat, x, 0, 0, g),
+    guard: (z, y, r = .032) => mesh(new THREE.TorusGeometry(r, .0045, fine ? 20 : 6, fine ? 60 : 16, Math.PI).rotateY(Math.PI / 2).rotateX(Math.PI), M.steel, 0, y + .026, z, g),          // the loop round the trigger
+    turn: (profile, mat, x, y, z, seg) => mesh(turned(profile, seg || (fine ? 40 : 12)), mat, x, y, z, g),
+    wire: (points, r, mat, closed = false) => mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p => V(...p)), closed), fine ? points.length * 8 : points.length * 2, r, fine ? 12 : 5, closed), mat, 0, 0, 0, g),
+    screw: (x, y, z, r = .0055, mat = M.silver) => { const s = Math.sign(x) || 1; mesh(round(r, r, .004).rotateY(Math.PI / 2), mat, x, y, z, g); const k = mesh(box(.0012, r * .35, r * 1.5), M.hole, x + s * .0018, y, z, g); k.rotation.x = z * 40; },
+    label: (w, h, x, y, z, draw) => { const s = Math.sign(x) || 1, c = document.createElement('canvas'); c.width = 512; c.height = Math.max(32, Math.round(512 * h / w)); draw(c.getContext('2d'), c.width, c.height); const m = mesh(new THREE.PlaneGeometry(w, h), stuff(0xffffff, .5, .4, { map: new THREE.CanvasTexture(c), transparent: true, polygonOffset: true, polygonOffsetFactor: -2 }), x, y, z, g); m.rotation.y = s * Math.PI / 2; m.userData.own = true; return m; },
+  };
+  return T;
+}
+const words = (text, color = '#d9dbe0', size = 1) => (g, w, h) => { g.fillStyle = color; g.font = `700 ${h * .8 * size}px Barlow, Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2, w * .96); };
+/* Hundreds of small pieces would mean hundreds of drawing jobs every frame. fuse() joins all the
+   pieces made of the same material, and lays the wood and metal textures on evenly. */
+function fuse(group) {
+  const sets = new Map(); for (const m of group.children.slice()) if (m.isMesh && !m.userData.own) { if (!sets.has(m.material)) sets.set(m.material, []); sets.get(m.material).push(m); }
+  for (const [mat, list] of sets) {
+    const pos = [], nor = [], uv = [];
+    for (const m of list) { m.updateMatrix(); let g = m.geometry.clone().applyMatrix4(m.matrix); if (g.index) g = g.toNonIndexed(); const p = g.attributes.position, n = g.attributes.normal; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.abs(n.getX(i)), b = Math.abs(n.getY(i)), c = Math.abs(n.getZ(i)); pos.push(x, y, z); nor.push(n.getX(i), n.getY(i), n.getZ(i)); if (c > a && c > b) uv.push(x * 8, y * 8); else uv.push(z * 2.8, (a > b ? y : x) * 8); } group.remove(m); m.geometry.dispose(); }
+    const g = new THREE.BufferGeometry(); [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2]].forEach(([k, a, n]) => g.setAttribute(k, new THREE.Float32BufferAttribute(a, n))); mesh(g, mat, 0, 0, 0, group);
+  }
 }
 function buildGun(kind, group, frozen) {
-  const maker = g => {
-    const tool = {
-      part: (w, h, d, mat, x, y, z) => mesh(box(w, h, d), mat, x, y, z, g),
-      cone: (r1, r2, len, x, y, z, mat, open) => { const m = mesh(new THREE.CylinderGeometry(r2, r1, len, 20, 1, !!open).rotateX(-Math.PI / 2), mat, x, y, z - len / 2, g); return m; },   // r1 is the end nearest you
-      tube: (r, len, x, y, z, mat) => { const m = mesh(new THREE.CylinderGeometry(r, r, len, r > .02 ? 24 : 12).rotateX(-Math.PI / 2), mat, x, y, z - len / 2, g); m.rotation.order = 'YZX'; return m; },
-      cut: (points, w, mat, x = 0, bevel = .005) => mesh(outline(points, w, bevel), mat, x, 0, 0, g),
-      guard: (z, y, r = .032) => { const m = mesh(new THREE.TorusGeometry(r, .0045, 6, 16, Math.PI).rotateY(Math.PI / 2).rotateX(Math.PI), M.steel, 0, y + .026, z, g); return m; } };          // the loop round the trigger
-    return tool;
-  };
-  if (kind === null) return maker(group);
-  const parts = {}, tools = maker(group); tools.frozen = frozen;
-  tools.move = (name, x, y, z, type) => { const g = new THREE.Group(); g.position.set(x, y, z); g.home = g.position.clone(); g.type = type; group.add(g); parts[name] = g; return maker(g); };
-  MODELS[kind](tools);
+  if (kind === null) return toolbox(group); fine = !frozen;
+  const parts = {}, tools = toolbox(group); tools.frozen = frozen; tools.on = name => toolbox(parts[name]);
+  tools.move = (name, x, y, z, type) => { const g = new THREE.Group(); g.position.set(x, y, z); g.home = g.position.clone(); g.type = type; group.add(g); parts[name] = g; return toolbox(g); };
+  MODELS[kind](tools); if (fine && EXTRAS[kind]) EXTRAS[kind](tools); fine = false;
   if (frozen) for (const g of Object.values(parts)) {                 // other people's guns: no moving parts, so they can be glued
     g.updateMatrix(); group.remove(g); if (g.type !== 'ghost' && g.type !== 'empty') for (const m of g.children.slice()) { m.applyMatrix4(g.matrix); group.add(m); }
-  }
+  } else [group, ...Object.values(parts)].forEach(fuse);
   return parts;
 }
 const buildTools = group => buildGun(null, group);                     // just the tools, for making other things
@@ -1174,6 +1309,24 @@ function animatePerson(f, dt) {
    ============================================================ */
 let thirdPerson = false;
 const gun = new THREE.Group(); camera.add(gun);
+/* HANDS. A gripping hand is a palm, four curled fingers made of three pieces each, and a thumb.
+   side = 1 makes a right hand and -1 mirrors it into a left one. */
+function gripHand(h, side, glove, skin) {
+  const bit = (w, a, d, m, x, y, z, ry = 0) => { const q = mesh(slab2(w, a, d), m, x * side, y, z, h); q.rotation.y = ry * side; return q; };
+  bit(.036, .098, .085, glove, .034, -.004, .02); bit(.03, .05, .05, glove, .026, -.02, .06); bit(.05, .06, .05, glove, .03, -.012, .075, .4);
+  for (let k = 0; k < 4; k++) { const y = .036 - k * .0245, r = .0225 - k * .0008; bit(.036, r, .032, glove, .032, y, -.034, .75); bit(.05, r, .027, k > 2 ? glove : skin, .002, y, -.05, .05); bit(.026, r * .95, .042, skin, -.031, y - .001, -.028, -.25); bit(.012, r * .5, .004, skin, -.02, y, -.064); }
+  const t = bit(.028, .027, .06, glove, -.012, .052, .036, .55); t.rotation.x = -.15; const u = bit(.024, .024, .046, skin, -.032, .05, -.008, .12); u.rotation.x = -.1; for (let k = 0; k < 4; k++) bit(.008, .014, .016, glove, .054, .032 - k * .0235, -.018);
+}
+function holdHand(h, glove, skin) {                                    // the other hand: palm underneath, thumb along the side
+  const bit = (w, a, d, m, x, y, z, rz = 0) => { const q = mesh(slab2(w, a, d), m, x, y, z, h); q.rotation.z = rz; return q; };
+  bit(.08, .034, .1, glove, -.004, -.008, 0); bit(.04, .05, .075, glove, -.036, -.018, .025, .5); for (let k = 0; k < 4; k++) { const z = -.04 + k * .0265; bit(.034, .04, .0245, glove, .04, .008, z, -.35); bit(.024, .036, .0235, skin, .046, .038, z, .15); bit(.024, .022, .022, skin, .036, .058, z, .8); }
+  const t = bit(.026, .03, .055, glove, -.046, .012, -.005, .25); t.rotation.x = .35; const u = bit(.022, .024, .046, skin, -.047, .034, -.045, .15); u.rotation.x = .3;
+}
+const slab2 = (w, h, d) => { const g = slab(1, 1, 1).clone(), p = g.attributes.position; const r = Math.min(w, h, d) * .36, b = new THREE.BoxGeometry(1, 1, 1, 5, 5, 5), q = b.attributes.position, n = b.attributes.normal; for (let i = 0; i < q.count; i++) { const v = V(q.getX(i) * 2, q.getY(i) * 2, q.getZ(i) * 2), c = V(clamp(v.x * w / 2, -w / 2 + r, w / 2 - r), clamp(v.y * h / 2, -h / 2 + r, h / 2 - r), clamp(v.z * d / 2, -d / 2 + r, d / 2 - r)), o = V(v.x * w / 2, v.y * h / 2, v.z * d / 2).sub(c); if (o.lengthSq() < 1e-12) o.copy(v); o.normalize(); q.setXYZ(i, c.x + o.x * r, c.y + o.y * r, c.z + o.z * r); n.setXYZ(i, o.x, o.y, o.z); } return b; };      // even rounder, for fingers
+function sleeveArm(h, sleeve, cuff, x, y, z, rx, ry, start) {          // a forearm with folds in the cloth
+  const a = new THREE.Group(); a.position.set(x, y, z); a.rotation.set(rx, ry, 0); h.add(a); const p = [[-.62, 0], [-.62, .088]]; for (let k = 0; k <= 18; k++) { const u = k / 18; p.push([-.62 + u * (.62 + start), .088 - u * .03 + Math.sin(k * 1.9) * .0035 * (.4 + u)]); } p.push([start, 0]);
+  mesh(turned(p, 28), sleeve, 0, 0, 0, a); mesh(turned([[start - .06, .06], [start - .056, .067], [start - .008, .065], [start, .058], [start, 0]], 28), cuff, 0, 0, 0, a); mesh(turned([[start - .02, .046], [start + .035, .04], [start + .035, 0]], 24), sleeve.dark, 0, 0, 0, a);
+}
 const barrels = {};
 function barrelOf(t, w) {                                               // made the first time you hold it, then kept
   const key = t + w.sound; if (barrels[key]) return barrels[key];
@@ -1181,9 +1334,10 @@ function barrelOf(t, w) {                                               // made 
   g.parts = buildGun(w.sound, g);
   const hand = (x, y, z) => { const h = new THREE.Group(); h.position.set(x, y, z); h.home = h.position.clone(); g.add(h); return h; };
   const right = g.right = hand(0, -.13, .13), left = g.left = hand(...(w.melee || w.flies === 'blade' ? [-.42, -.13, -.06] : w.twin ? [-.44, -.13, .13] : w.spin ? [-.1, -.09, -.2] : [-.02, -.09, w.hand ?? -.22]));   // each hand brings its sleeve along
-  mesh(box(.1, .11, .12), glove, 0, 0, 0, right); mesh(box(.13, .13, .7), sleeve, .08, -.1, .38, right).rotation.set(.25, .2, 0);
-  mesh(box(.1, .09, .13), glove, 0, 0, 0, left); for (let k = 0; k < 4; k++) mesh(box(.03, .07, .026), fingers, -.048, .045, -.048 + k * .031, left).rotation.z = -.15;
-  const arm = new THREE.Group(); arm.position.set(-.13, -.1, .24); arm.rotation.set(.35, -.5, 0); left.add(arm); mesh(box(.12, .12, .9), sleeve, 0, 0, .2, arm); mesh(box(.14, .14, .07), cuff, 0, 0, -.2, arm);
+  const cloth = m => { const c = stuff(m.color.getHex(), .95); c.dark = fists; return c; }, fists = stuff(glove.color.getHex(), .7, 0, grit), skin = stuff(fingers.color.getHex(), .75), arms = cloth(sleeve), band = cloth(cuff);
+  gripHand(right, 1, fists, skin); sleeveArm(right, arms, band, .045, -.035, .1, .25, .2, -.01);
+  if (w.melee || w.flies === 'blade' || w.twin) { gripHand(left, -1, fists, skin); sleeveArm(left, arms, band, -.045, -.035, .1, .28, -.25, -.01); } else { holdHand(left, fists, skin); sleeveArm(left, arms, band, -.045, -.045, .07, .35, -.5, -.01); }
+  fuse(right); fuse(left);
   g.traverse(o => o.castShadow = false); g.visible = false; return barrels[key] = g;
 }
 /* The reload plan is a QUEUE of clips. Play the first; when it ends, do its job and play the next. */
@@ -1862,7 +2016,8 @@ function endMatch(winner) {
   menu(who + (many ? ' win' : ' wins') + (winner === player.side ? '!' : ''), (teams ? crews().map(t => `${TEAMS[t].name} ${teamScore[t]}`).join(', ') + '. ' : `${mode === 'duos' ? 'Your pair' : 'You'} scored ${teamScore[player.side]}. `) + (player.ghost ? `You gave ${given} orders. ` : `You made ${player.kills} takedowns and were knocked out ${player.deaths} times. `) + `${top.you ? 'You were the top player!' : top.name + ' was the top player with ' + top.kills + '.'} Matches won: ${wins}.`, 'Play again');
 }
 function newMatch() {
-  joinTeam(chosen); nextHole = holes.count = 0; if (MODES[mode].watch) player.you = false;
+  joinTeam(chosen); if (!MODES[mode].watch) for (const w of TEAMS[chosen].guns) barrelOf(chosen, w);                     // make your guns now, so swapping never makes the game stutter
+  nextHole = holes.count = 0; if (MODES[mode].watch) player.you = false;
   shots.forEach(s => scene.remove(s.mesh)); shots.length = 0; while (stuck.length) scene.remove(stuck.pop()); supplies.forEach(s => s.wait = 0); teamScore.fill(0); hurtLeft = 0; scatterLoot(); $('feed').innerHTML = '';
   fighters.forEach(f => { f.kills = f.deaths = 0; if (inPlay(f)) return respawn(f); endDoll(f); f.out = true; f.dead = 0; f.foe = null; f.pos.set(999, 0, 999); }); spotRing.visible = false; if (MODES[mode].watch) startWatching(); say(place.name, `${MODES[mode].name}. First to ${MODES[mode].goal} wins`, 2.4); play('wave'); drawHud();
 }
