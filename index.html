@@ -314,17 +314,111 @@ function ground(x, z) {
 const along = (w, x, z) => w.ramp === 'n' ? (w.max.z - z) / (w.max.z - w.min.z) : w.ramp === 's' ? (z - w.min.z) / (w.max.z - w.min.z) : w.ramp === 'e' ? (x - w.min.x) / (w.max.x - w.min.x) : (w.max.x - x) / (w.max.x - w.min.x);
 const topOf = (w, x, z) => w.ramp ? w.low + (w.max.y - w.low) * clamp(along(w, x, z), 0, 1) : w.max.y;
 
-function groundPicture(colors, parent) {
-  const c = document.createElement('canvas'); c.width = c.height = 256; const q = c.getContext('2d'); q.fillStyle = colors[0]; q.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 1500; i++) { q.fillStyle = colors[i % 4]; const s = rand(1, 5); q.fillRect(rand(0, 256), rand(0, 256), s, s * .6); }
-  const tex = size => { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(size / 10, size / 10); return new THREE.MeshStandardMaterial({ map: t, roughness: 1 }); };
-  const wide = (ARENA + 8) * 2, geo = new THREE.PlaneGeometry(wide, wide, 150, 150).rotateX(-Math.PI / 2), p = geo.attributes.position;
-  for (let i = 0; i < p.count; i++) p.setY(i, ground(p.getX(i), p.getZ(i)));       // start flat, then lift every corner to the hill's height
-  geo.computeVertexNormals(); mesh(geo, tex(wide), 0, 0, 0, parent); mesh(new THREE.PlaneGeometry(700, 700).rotateX(-Math.PI / 2), tex(700), 0, -.06, 0, parent).castShadow = false;
+/* ============================================================
+   THE GROUND is built in four layers.
+     1 a small square picture of the soil, drawn once and repeated
+     2 a SHADER, a tiny program that runs for every dot on your
+       screen. It mixes the picture with itself, turned and stretched,
+       so your eye can't spot the repeats, and adds bare patches
+     3 a mask: a map from above that says where boxes make it dark
+       and where feet have worn a path
+     4 real 3D bits on top: grass that sways, stones, flowers
+   ============================================================ */
+const SOILS = {    // which picture, the colour of bare patches, how bumpy, and what lies on top: [thing, how many]
+  rust: { look: 'dust', bare: 0x7e3328, bump: .035, bits: [['stone', 1500], ['dry', 1300]] }, hideout: { look: 'dust', bare: 0x3f2b2a, bump: .035, bits: [['stone', 900], ['dry', 900]] },
+  farm: { look: 'grass', bare: 0x86643a, bump: .03, bits: [['grass', 24000], ['flower', 1300], ['stone', 260]] }, jungle: { look: 'grass', bare: 0x4e3c25, bump: .035, bits: [['grass', 19000], ['fern', 750], ['stone', 420]] },
+  frost: { look: 'snow', bare: 0x9fb9cc, bump: .045, bits: [['lump', 700], ['stone', 330], ['dry', 420]] }, city: { look: 'slabs', bare: 0x24212e, bump: .02, bits: [['stone', 500], ['dry', 320]] },
+  canyon: { look: 'dust', bare: 0x9c6a3c, bump: .035, bits: [['stone', 1700], ['dry', 1500]] }, beach: { look: 'sand', bare: 0xb58f58, bump: .03, bits: [['stone', 420], ['shell', 330], ['dry', 1000]] }, moon: { look: 'moon', bare: 0x5a5c67, bump: .05, bits: [['stone', 2000]] },
+};
+const soilPictures = {}, TILE = 1024;
+function smoothNoise(cells, seed) {                                    // random numbers on a grid, blended smoothly. The edges join up, so it can repeat for ever
+  const g = Array.from({ length: cells * cells }, (_, i) => { const s = Math.sin(i * 127.1 + seed * 311.7) * 43758.5453; return s - Math.floor(s); }), s = t => t * t * (3 - 2 * t);
+  return (u, v) => { u *= cells; v *= cells; const i = Math.floor(u), j = Math.floor(v), a = s(u - i), b = s(v - j), at = (x, y) => g[(y % cells + cells) % cells * cells + (x % cells + cells) % cells]; return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b; };
+}
+function soilPicture(look, colors) {
+  const key = look + colors[0]; if (soilPictures[key]) return soilPictures[key];
+  const c = document.createElement('canvas'); c.width = c.height = TILE; const g = c.getContext('2d'), data = g.createImageData(TILE, TILE), C = colors.map(k => { const q = new THREE.Color(k); return [q.r * 255, q.g * 255, q.b * 255]; }), N = [4, 9, 21, 48, 110].map((n, i) => smoothNoise(n, i + 1)), big = smoothNoise(3, 9);
+  const slab = (u, v) => { const row = Math.floor(v * 4), x = u * 4 + (row % 2) * .5, col = Math.floor(x) % 4, fx = x % 1, fy = v * 4 % 1; return [Math.min(fx, 1 - fx, fy, 1 - fy), row * 7 + col]; };
+  for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) {
+    const u = x / TILE, v = y / TILE, n = N[0](u, v) * .34 + N[1](u, v) * .26 + N[2](u, v) * .18 + N[3](u, v) * .12 + N[4](u, v) * .1, fine = Math.random(); let k = .5 + (n - .5) * 1.5, light = 1;
+    if (look === 'dust') light = .84 + n * .3 + (fine - .5) * .13; else if (look === 'grass') light = .5 + n * .26;
+    else if (look === 'sand') { const r = .5 + .5 * Math.sin((v * 14 + N[0](u, v) * 1.5 + N[1](u, v) * .35) * 6.28318); light = .86 + Math.pow(r, 1.6) * .15 * (.4 + N[0](v, u)) + (fine - .5) * .13; k = r * .4 + n * .6; }
+    else if (look === 'snow') { light = .9 + n * .15 + (fine > .9985 ? .12 : 0) + (fine - .5) * .025; k = n; }
+    else if (look === 'moon') light = .74 + n * .46 + (fine - .5) * .12;
+    else { const [e, id] = slab(u, v), t = Math.sin(id * 91.7) * .5 + .5; light = e < .012 ? .5 : e < .03 ? .74 + t * .1 + (e - .012) * 14 : .82 + t * .26 + (n - .5) * .3 + (fine - .5) * .14; k = t; }
+    k = clamp(k, 0, .999) * 3; const a = C[Math.floor(k)], b = C[Math.floor(k) + 1] || a, f = k % 1, i = (y * TILE + x) * 4; for (let q = 0; q < 3; q++) data.data[i + q] = (a[q] + (b[q] - a[q]) * f) * light; data.data[i + 3] = 255;
+  }
+  g.putImageData(data, 0, 0); g.lineCap = 'round'; const css = (i, m, al = 1) => `rgba(${C[i].map(q => Math.min(255, q * m) | 0).join()},${al})`;
+  const stamp = (x, y, r, draw) => { for (const ox of [0, -TILE, TILE]) for (const oy of [0, -TILE, TILE]) if (x + ox > -r && x + ox < TILE + r && y + oy > -r && y + oy < TILE + r) { g.save(); g.translate(x + ox, y + oy); draw(); g.restore(); } };       // near an edge? draw it on the other side as well
+  const pebble = (x, y, r, m) => { const a = rand(0, 3), sq = rand(.6, .95), i = Math.floor(rand(0, 4)); stamp(x, y, r * 2, () => { g.rotate(a); g.fillStyle = 'rgba(20,10,15,.35)'; g.beginPath(); g.ellipse(r * .25, r * .3, r * 1.08, r * sq * 1.1, 0, 0, 7); g.fill(); g.fillStyle = css(i, m * .9); g.beginPath(); g.ellipse(0, 0, r, r * sq, 0, 0, 7); g.fill(); g.fillStyle = css(i, m * 1.22, .8); g.beginPath(); g.ellipse(-r * .22, -r * .24 * sq, r * .55, r * .45 * sq, 0, 0, 7); g.fill(); }); };
+  const crack = (x, y, n, w) => { let a = rand(0, 7); const pts = [[0, 0]]; for (let i = 0; i < n; i++) { a += rand(-.7, .7); const p = pts[i]; pts.push([p[0] + Math.cos(a) * 13, p[1] + Math.sin(a) * 13]); } stamp(x, y, n * 13, () => { g.strokeStyle = 'rgba(25,12,16,.42)'; g.lineWidth = w; g.beginPath(); pts.forEach(p => g.lineTo(...p)); g.stroke(); g.strokeStyle = 'rgba(255,240,220,.12)'; g.translate(1.5, 1.5); g.stroke(); }); };
+  if (look === 'grass') for (let i = 0; i < 42000; i++) { const f = i / 42000, L = rand(8, 19), a = rand(0, 6.283), b = rand(-6, 6), x = rand(0, TILE), y = rand(0, TILE), q = Math.floor(rand(0, 4)), m = .62 + f * .42 + rand(-.09, .1); stamp(x, y, 32, () => { g.rotate(a); g.strokeStyle = css(q, m, .9); g.lineWidth = rand(1.1, 2.4); g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(b * .4, -L * .6, b, -L); g.stroke(); }); }       // dark blades first, bright ones on top
+  if (look === 'dust') { for (let i = 0; i < 34; i++) crack(rand(0, TILE), rand(0, TILE), Math.floor(rand(5, 16)), rand(1, 2.6)); for (let i = 0; i < 1100; i++) pebble(rand(0, TILE), rand(0, TILE), i < 1000 ? rand(1.2, 4) : rand(5, 11), rand(.75, 1.15)); }
+  if (look === 'sand') for (let i = 0; i < 500; i++) pebble(rand(0, TILE), rand(0, TILE), rand(1, 2.8), rand(.7, 1.12)); if (look === 'slabs') for (let i = 0; i < 26; i++) crack(rand(0, TILE), rand(0, TILE), Math.floor(rand(4, 13)), rand(1, 2.2));
+  if (look === 'moon') { for (let i = 0; i < 120; i++) { const r = i < 100 ? rand(4, 16) : rand(20, 62), x = rand(0, TILE), y = rand(0, TILE); stamp(x, y, r * 1.6, () => { const h = g.createRadialGradient(0, 0, 0, 0, 0, r * 1.45); h.addColorStop(0, 'rgba(25,26,36,.34)'); h.addColorStop(.55, 'rgba(25,26,36,.3)'); h.addColorStop(.68, 'rgba(235,238,250,.36)'); h.addColorStop(1, 'rgba(235,238,250,0)'); g.fillStyle = h; g.beginPath(); g.arc(0, 0, r * 1.45, 0, 7); g.fill(); }); } for (let i = 0; i < 700; i++) pebble(rand(0, TILE), rand(0, TILE), rand(1, 4.5), rand(.75, 1.1)); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); return soilPictures[key] = t;
+}
+let soilMask = null, maskAt = () => 0;
+function drawMask(M) {                                                 // red = shade from boxes, green = worn by feet
+  const S = 512, wide = (ARENA + 8) * 2, k = S / wide, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), at = v => (v + wide / 2) * k; g.fillStyle = '#000'; g.fillRect(0, 0, S, S); g.globalCompositeOperation = 'lighter'; g.lineCap = g.lineJoin = 'round';
+  g.shadowColor = '#00a000'; g.shadowBlur = 14; g.strokeStyle = 'rgba(0,150,0,1)'; g.lineWidth = 1.5 * k; const K = [...M.kits, M.kits[1]].filter(Boolean); K.forEach(([x, z], i) => { const n = K[(i + 1) % K.length]; g.beginPath(); g.moveTo(at(x), at(z)); g.quadraticCurveTo(at((x + n[0]) / 2 + 4), at((z + n[1]) / 2 - 4), at(n[0]), at(n[1])); g.stroke(); });       // paths between the health kits
+  for (const w of walls) { if (w.min.y > ground((w.min.x + w.max.x) / 2, (w.min.z + w.max.z) / 2) + 1) continue; const x = at(w.min.x), z = at(w.min.z), a = (w.max.x - w.min.x) * k, b = (w.max.z - w.min.z) * k; g.shadowColor = '#007000'; g.shadowBlur = 20; g.fillStyle = '#006000'; g.fillRect(x, z, a, b); g.shadowColor = '#ff0000'; g.shadowBlur = 11; g.fillStyle = '#ff0000'; g.fillRect(x, z, a, b); }
+  const px = g.getImageData(0, 0, S, S).data; maskAt = (x, z) => px[(clamp(Math.floor(at(z)), 0, S - 1) * S + clamp(Math.floor(at(x)), 0, S - 1)) * 4 + 1] / 255; if (soilMask) soilMask.dispose(); soilMask = new THREE.CanvasTexture(c); soilMask.flipY = false; return { soilMask: { value: soilMask }, wide: { value: wide } };
+}
+const NOISE_GLSL = `float dice(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float cloudy(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(dice(i),dice(i+vec3(1,0,0)),f.x),mix(dice(i+vec3(0,1,0)),dice(i+vec3(1,1,0)),f.x),f.y),mix(mix(dice(i+vec3(0,0,1)),dice(i+vec3(1,0,1)),f.x),mix(dice(i+vec3(0,1,1)),dice(i+vec3(1,1,1)),f.x),f.y),f.z);}\n`;
+function groundPicture(M, parent) {
+  const S = SOILS[placeKey], map = soilPicture(S.look, M.dirt), extra = { ...drawMask(M), bare: { value: new THREE.Color(S.bare) }, wet: { value: S.look === 'slabs' ? 1 : 0 }, lawn: { value: S.look === 'grass' ? 1 : 0 } }, mat = new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale: S.bump, roughness: 1, envMap: S.look === 'slabs' ? shine : null, envMapIntensity: .35 });
+  mat.onBeforeCompile = s => {
+    Object.assign(s.uniforms, extra); s.vertexShader = 'varying vec3 vAt; varying vec3 vUp;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position; vUp = normal;');
+    s.fragmentShader = 'varying vec3 vAt; varying vec3 vUp; uniform sampler2D soilMask; uniform float wide, wet, lawn; uniform vec3 bare; float puddle = 0.;\n' + NOISE_GLSL + s.fragmentShader
+      .replace('#include <bumpmap_pars_fragment>', `vec3 soil(vec2 w, float how) { return mix(texture2D(map, w / 3.6).rgb, texture2D(map, mat2(.8, .6, -.6, .8) * w / 6.7 + .37).rgb, how); }      // the same picture twice, the second one turned and bigger\n` + THREE.ShaderChunk.bumpmap_pars_fragment.replace('vec2 dSTdx = dFdx( vUv );', 'vec2 at = vAt.xz, dSTdx = dFdx( at ), dSTdy = dFdy( at ); float how = smoothstep(.4, .6, cloudy(vec3(at * .3, 1.)));').replace('vec2 dSTdy = dFdy( vUv );', '').replace('texture2D( bumpMap, vUv ).x', 'soil(at, how).g').replace('texture2D( bumpMap, vUv + dSTdx ).x', 'soil(at + dSTdx, how).g').replace('texture2D( bumpMap, vUv + dSTdy ).x', 'soil(at + dSTdy, how).g'))
+      .replace('#include <map_fragment>', `vec2 w = vAt.xz; float far = smoothstep(12., 70., length(vViewPosition)); vec3 dirt = soil(w, smoothstep(.4, .6, cloudy(vec3(w * .3, 1.))));
+        vec4 worn = abs(w.x) < wide * .5 && abs(w.y) < wide * .5 ? texture2D(soilMask, w / wide + .5) : vec4(0.); float patches = cloudy(vec3(w * .16, 5.)) * .6 + cloudy(vec3(w * .55, 7.)) * .4, grey = dot(dirt, vec3(.33));
+        float open = smoothstep(.62, .84, patches * .62 + worn.g * .62 + smoothstep(.1, .3, 1. - normalize(vUp).y) * .22 + grey * .16);      // where is the earth bare?
+        float crumbs = cloudy(vec3(w * 21., 6.)) * .5 + cloudy(vec3(w * 55., 8.)) * .5; dirt = mix(dirt, bare * (.62 + mix(grey, crumbs, lawn * .8) * .85), open * mix(.85, .97, lawn)); dirt *= mix(.84, 1.13, cloudy(vec3(w * .07, 3.))) * mix(.93, 1.06, cloudy(vec3(w * 1.7, 2.)));
+        puddle = wet * smoothstep(.6, .68, cloudy(vec3(w * .23, 11.)) * .8 + cloudy(vec3(w * .9, 4.)) * .2) * smoothstep(1.02, .99, vUp.y + .015); dirt *= 1. - puddle * .5; dirt *= 1. - worn.r * .5; diffuseColor.rgb *= dirt;`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .1, puddle);').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, geometryNormal, max(puddle * .96, far * .7)));');
+  };
+  const wide = (ARENA + 8) * 2, geo = new THREE.PlaneGeometry(wide, wide, 180, 180).rotateX(-Math.PI / 2), p = geo.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, ground(p.getX(i), p.getZ(i)));       // start flat, then lift every corner to the hill's height
+  geo.computeVertexNormals(); mesh(geo, mat, 0, 0, 0, parent).castShadow = false; mesh(new THREE.PlaneGeometry(700, 700).rotateX(-Math.PI / 2), mat, 0, -.06, 0, parent).castShadow = false; for (const [kind, many] of S.bits) sprinkle(kind, many, M, parent);
+}
+/* INSTANCING: we make ONE tuft of grass, then ask the graphics card to draw it 30,000 times in different
+   places. That's far quicker than 30,000 separate things. The card also does the swaying. */
+const breeze = { value: 0 }, sprinkled = []; let plenty = 1;
+function tuft(kind) {
+  const pos = [], col = [], blades = { grass: 8, dry: 9, fern: 9, flower: 4 }[kind], c = V(); const push = (x, y, z, a, s) => { pos.push(x, y, z); c.set(a).multiplyScalar(s); col.push(c.r, c.g, c.b); }; const tint = new THREE.Color(), leaf = (a, h, w, lean, base, top, r0, steps = 2) => {
+    const s = Math.sin(a), k = Math.cos(a), at = (t, e) => { const r = r0 + lean * t * t, W = w * (kind === 'fern' ? Math.sin(Math.min(1, t * .9 + .12) * 3) : 1 - t * t * .9) * e, y = h * (kind === 'fern' ? Math.sin(t * 2.1) : t - lean * t * t * .35); tint.copy(base).lerp(top, t); return [s * r + k * W, y, k * r - s * W, tint.r, tint.g, tint.b]; }, put = q => { pos.push(q[0], q[1], q[2]); col.push(q[3], q[4], q[5]); };
+    for (let i = 0; i < steps; i++) { const t = i / steps, u = (i + 1) / steps, A = at(t, -1), B = at(t, 1), D = at(u, -1), E = at(u, 1); put(A); put(B); put(E); if (i < steps - 1 || kind === 'fern') { put(A); put(E); put(D); } }
+  }, dark = new THREE.Color(kind === 'dry' ? .62 : .5, kind === 'dry' ? .56 : .5, .46), light = new THREE.Color(kind === 'dry' ? 1.12 : 1.32, kind === 'dry' ? 1.05 : 1.3, .95);
+  for (let i = 0; i < blades; i++) { const a = i * 2.4 + rand(-.3, .3); if (kind === 'fern') leaf(a, rand(.34, .5), .055, rand(.4, .58), dark, light, .02, 5); else leaf(a, rand(.55, 1) * (kind === 'dry' ? .26 : .27), kind === 'dry' ? .005 : .0125, rand(.05, .17), dark, light, rand(.0, kind === 'grass' ? .1 : .05)); }
+  if (kind === 'flower') { const stalk = new THREE.Color(.35, .55, .25), petal = new THREE.Color(2, 2, 2), heart = new THREE.Color(2, 1.5, .3); leaf(1, .27, .004, .02, stalk, stalk, 0); for (let i = 0; i < 6; i++) { const a = i * 1.047, s = Math.sin(a), k = Math.cos(a); for (const q of [[0, .272, 0, heart], [s * .035 + k * .014, .283, k * .035 - s * .014, petal], [s * .035 - k * .014, .283, k * .035 + s * .014, petal]]) { pos.push(q[0], q[1], q[2]); col.push(q[3].r, q[3].g, q[3].b); } } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); return g;      // every blade says "I face up", so it is lit just like the soil under it
+}
+function lumpy(kind) {                                                 // a ball with dents makes a stone. Squash it for snow or a shell
+  const g = new THREE.IcosahedronGeometry(1, kind === 'stone' ? 1 : 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = kind === 'shell' ? 1 + .1 * Math.sin(Math.atan2(z, x) * 11) : 1 + (Math.sin(x * 3.1 + y * 2) + Math.sin(z * 4.3 + x) + Math.sin(y * 5 + z * 2)) * (kind === 'lump' ? .05 : .11); p.setXYZ(i, x * k, y * k * (kind === 'stone' ? .62 : kind === 'lump' ? .3 : .34), z * k * .84); } g.computeVertexNormals(); return g;
+}
+function sprinkle(kind, many, M, parent) {
+  const plant = ['grass', 'dry', 'fern', 'flower'].includes(kind); if (touch) many = Math.round(many * .3); const mat = plant ? new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ roughness: .9, flatShading: kind === 'stone' });
+  if (plant) mat.onBeforeCompile = s => {
+    s.uniforms.breeze = breeze; s.vertexShader = 'uniform float breeze;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vec3 root = instanceMatrix[3].xyz; float bend = position.y * position.y * 2.2, near = 1. - smoothstep(${kind === 'grass' ? '15., 27.' : '26., 40.'}, distance(root, cameraPosition));
+      transformed.x += bend * (sin(breeze * 1.6 + root.x * .5 + root.z * .3) + .35 * sin(breeze * 4.3 + root.z * 2.)); transformed.z += bend * .5 * sin(breeze * 1.3 + root.x * .4); transformed *= near;      // taller bits sway more, and far tufts shrink away`);
+    s.fragmentShader = s.fragmentShader.replace(/gl_FrontFacing/g, 'true');
+  };
+  const geo = plant ? tuft(kind) : lumpy(kind), it = new THREE.InstancedMesh(geo, mat, many), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), size = V(), p = V(), tint = new THREE.Color(), dirt = M.dirt.map(c => new THREE.Color(c)), clump = smoothNoise(23, 4), R = placeKey === 'beach' ? 42 : ARENA + 5; let n = 0;
+  for (let tries = 0; n < many && tries < many * 4; tries++) {
+    const a = rand(0, 6.2832), r = Math.sqrt(Math.random()) * R; p.set(Math.cos(a) * r, 0, Math.sin(a) * r); if (plant && maskAt(p.x, p.z) > rand(.12, .42) || plant && clump(p.x / 60 + 2, p.z / 60 + 2) < rand(.05, kind === 'grass' ? .5 : .75)) continue;
+    if (M.train && Math.abs(p.z) < (plant ? 3.4 : 2.2) || placeKey === 'hideout' && (p.x > 13 || p.z > 14.5 && Math.abs(p.x) < 5.5 || Math.hypot(p.x + 4, p.z - 2) < 1.8)) continue; p.y = ground(p.x, p.z); if (pushOut(p, plant ? .16 : .1, p.y)) continue;
+    const s = plant ? rand(.75, 1.35) * (kind === 'dry' && Math.random() < .2 ? 1.6 : 1) : kind === 'lump' ? rand(.14, .5) : kind === 'shell' ? rand(.025, .05) : Math.pow(Math.random(), 4) * .13 + rand(.018, .045); e.set(plant ? 0 : rand(-.3, .3), rand(0, 6.283), plant ? 0 : rand(-.3, .3)); size.set(s, s * (plant ? rand(.8, 1.2) : 1), s); p.y -= plant ? .01 : s * .12; it.setMatrixAt(n, m4.compose(p, q.setFromEuler(e), size));
+    if (kind === 'grass' || kind === 'fern') tint.copy(dirt[Math.floor(rand(0, 4))]).multiplyScalar(kind === 'fern' ? rand(.75, .95) : rand(.86, 1.12)); else if (kind === 'dry') tint.set(placeKey === 'frost' ? 0xa89c84 : placeKey === 'city' ? 0x5f7048 : placeKey === 'beach' ? 0xa5b06a : 0xc49a58).multiplyScalar(rand(.75, 1.05)); else if (kind === 'flower') tint.set([0xffffff, 0xffd84a, 0xf08ab0, 0xb79cf0][Math.floor(rand(0, 4))]).multiplyScalar(.55); else if (kind === 'lump') tint.set(0xf4f9fc); else if (kind === 'shell') tint.set([0xfff3e4, 0xf3c9b4, 0xe8d6f0][Math.floor(rand(0, 3))]); else tint.set(M.rocks[Math.floor(rand(0, 3))]).multiplyScalar(rand(.75, 1.15));
+    it.setColorAt(n++, tint);
+  }
+  it.full = n; it.count = Math.round(n * plenty); it.frustumCulled = false; it.receiveShadow = true; it.castShadow = !plant && kind !== 'shell'; parent.add(it); sprinkled.push(it);
 }
 function loadMap(key) {
-  const M = place = MAPS[key]; placeKey = key; toys = train = null; ARENA = M.size; bumps = M.hills; walls.length = gates.length = 0; nextHole = holes.count = 0;
-  if (world) { scene.remove(world); world.traverse(o => { if (o.geometry) { o.geometry.dispose(); if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); }   // give the old map's memory back
+  const M = place = MAPS[key]; placeKey = key; toys = train = null; ARENA = M.size; bumps = M.hills; walls.length = gates.length = 0; nextHole = holes.count = sprinkled.length = 0;
+  if (world) { scene.remove(world); world.traverse(o => { if (o.geometry) { o.geometry.dispose(); if (o.material.map) o.material.map.dispose(); o.material.dispose(); if (o.isInstancedMesh) o.dispose(); } }); }   // give the old map's memory back
   world = new THREE.Group(); scene.add(world); const bits = new THREE.Group(), lit = new THREE.Group(), flat = new THREE.Group(); world.add(bits, lit, flat);
   scene.fog.color.set(M.fog); scene.fog.far = M.far; hemi.color.set(M.hemi[0]); hemi.groundColor.set(M.hemi[1]); hemi.intensity = M.hemi[2];
   sun.color.set(M.sun[0]); sun.intensity = M.sun[1]; sun.position.set(M.sun[2], M.sun[3], M.sun[4]);
@@ -334,7 +428,6 @@ function loadMap(key) {
   [[0, M.sky[0]], [.25, M.sky[1]], [.4, M.sky[2]], [.5, M.sky[3]], [.52, low], [1, low]].forEach(s => grad.addColorStop(...s)); g.fillStyle = grad; g.fillRect(0, 0, 4, 256);
   mesh(new THREE.SphereGeometry(500, 24, 24), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), side: THREE.BackSide, fog: false }), 0, 0, 0, flat);
   const disc = mesh(new THREE.CircleGeometry(26, 40), glow(M.disc), -200, key === 'rust' ? 62 : 150, -330, flat); disc.lookAt(0, 0, 0);
-  groundPicture(M.dirt, flat);
 
   // rocks round the edge, and big shapes far away
   const rock = new THREE.IcosahedronGeometry(1, 0), n = Math.round(ARENA * 2.05);
@@ -372,6 +465,7 @@ function loadMap(key) {
   M.extra({ bits, lit, flat, tree, stars });
   glue(bits, paint(0xffffff, { vertexColors: true })); glue(lit, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }), true);      // hundreds of pieces become two
 
+  groundPicture(M, flat);                                              // last, because it needs to know where all the boxes are
   if (M.train) buildTrain();
   supplies.forEach((s, i) => { const k = M.kits[i]; s.off = !k; s.g.visible = !!k; s.wait = 0; if (k) s.g.position.set(k[0], ground(k[0], k[1]) + (k[2] || 0) + .75, k[1]); });
 }
@@ -565,7 +659,8 @@ const BULLET_SPEED = 170, STREAK = 1.3;
 function tracer(a, b) {
   const m = tracers[nextTracer++ % tracers.length];
   m.from = a.clone(); m.dir = b.clone().sub(a); m.range = m.dir.length(); m.dir.normalize(); m.gone = 0;
-  m.position.copy(a); m.lookAt(b); m.scale.z = Math.min(STREAK, m.range); m.material.color.set(0xffd58a); m.visible = m.range > .5;
+  m.scale.z = Math.min(STREAK, m.range); m.position.copy(a).addScaledVector(m.dir, m.scale.z / 2); m.lookAt(b);      // the streak grows from its middle, so move it half its length forwards
+  m.material.color.set(0xffd58a); m.visible = m.range > .5;
 }
 // an empty brass case hops out of the right side of the gun. It's just a spark with its own colour and direction
 function dropCase(pos, yaw) {
@@ -687,6 +782,16 @@ const stuff = (color, roughness, metalness = 0, extra) => new THREE.MeshStandard
 const worn = { roughnessMap: scratches }, grit = { bumpMap: scratches, bumpScale: .0006, roughnessMap: scratches };
 const M = { steel: stuff(0x5d626c, .42, .92, worn), black: stuff(0x25272c, .62, .2, grit), rubber: stuff(0x17181a, .95, 0, grit), silver: stuff(0xd6d9de, .27, 1, worn), brass: stuff(0xe2ab45, .32, 1, worn), wood: stuff(0x9a5326, .42, 0, { map: grain, bumpMap: grain, bumpScale: .0008 }), dark: stuff(0x64351b, .42, 0, { map: grain, bumpMap: grain, bumpScale: .0008 }),
   dot: stuff(0xff2a1a, .4, 0, { emissive: 0xff2a1a }), olive: stuff(0x474f2c, .7, .1, grit), red: stuff(0xc3352a, .45, 0, grit), sand: stuff(0xb39768, .72, 0, grit), yellow: stuff(0xe2b933, .55), hole: stuff(0x070708, 1), glass: stuff(0x274a78, .06, .75, { emissive: 0x0b1a30 }) };
+/* WEAR. New-looking metal looks like plastic, so this shader ages it. Every dot asks two questions.
+   Am I on a bent edge? (Then I've been rubbed shiny.) Am I low down or in a dirty patch? (Then I'm darker.) */
+const wearCode = `float bendy = length(fwidth(normalize(vNormal))) / max(length(fwidth(vViewPosition)), 1e-5), smudge = cloudy(vAt * 38.) * .6 + cloudy(vAt * 130.) * .4, rubbed = smoothstep(170., 520., bendy + smudge * 170. - 90.) * smoothstep(1.6, .5, length(vViewPosition)); float isMetal = METAL;
+  diffuseColor.rgb *= mix(.66, 1.1, smudge) * mix(.62, 1.06, smoothstep(-.13, .05, vAt.y)); diffuseColor.rgb = mix(diffuseColor.rgb, isMetal > .4 ? vec3(.68, .69, .72) : diffuseColor.rgb * 1.5, rubbed * .75); roughnessFactor = clamp(roughnessFactor + (smudge - .5) * .32 - rubbed * .15, .08, 1.);`;
+function wear(m, metal = 'metalnessFactor', first = '') { m.extensions = { derivatives: true }; m.onBeforeCompile = s => { s.vertexShader = 'varying vec3 vAt;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position;'); s.fragmentShader = 'varying vec3 vAt;\n' + NOISE_GLSL + s.fragmentShader.replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n' + first + wearCode.replace('METAL', metal)); }; m.customProgramCacheKey = () => 'wear' + metal; return m; }
+for (const k in M) if (!['dot', 'hole', 'glass'].includes(k)) wear(M[k]);
+/* Other people's guns are one shape with painted colours, so the shader has to guess: grey must be metal, and anything colourful must be wood or paint */
+const heldSkin = wear(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5, metalness: .8, envMap: shine, envMapIntensity: 1.1 }), 'metalnessFactor', 'float hi = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), lo = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)), hue = smoothstep(.22, .45, (hi - lo) / max(hi, .001)); metalnessFactor *= (1. - hue) * smoothstep(.1, .3, hi); roughnessFactor = mix(.42, .55, hue);\n');
+/* REAL SIZES. How much to shrink each model so it is as long as the real thing */
+const SIZE = { rifle: .72, pump: .79, revolver: .56, rocket: .8, smg: .7, sawed: .7, sniper: .82, carbine: .73, burst: .77, lever: .77, pistol: .56, cannon: .6, auto: .56, minigun: .74, crossbow: .74, akimbo: .56, throwing: .66, knife: .66, fang: .66, grenade: .74 };
 const MODELS = {   // move('name', x, y, z) starts a piece that can move by itself, measured from its own hinge point
   rifle({ part, tube, cone, cut, move, guard }) {
     cut([[.19, .045], [.19, -.045], [-.19, -.045], [-.2, .03], [-.16, .05]], .058, M.steel); cut([[.185, .045], [.165, .068], [-.13, .07], [-.15, .045]], .046, M.steel, 0, .008); for (let k = 0; k < 4; k++) part(.049, .006, .008, M.black, 0, .071, .1 - k * .055);
@@ -831,7 +936,7 @@ MODELS.crossbow = t => {
   const r = move('round', 0, .034, 0, 'loaded'); r.tube(.0052, .4, 0, 0, 0, M.wood); r.turn([[0, 0], [0, .0058], [.012, .0062], [.016, .0095], [.045, .001], [.045, 0]], M.silver, 0, 0, -.4, frozen ? 6 : 24); for (const a of [2.1, 4.2, 0]) r.part(.0014, .012, .05, a ? M.red : M.yellow, Math.sin(a) * .01, Math.cos(a) * .01, -.035).rotation.z = -a; r.tube(.006, .012, 0, 0, .004, M.black);
 };
 MODELS.akimbo = t => {                                                // the pistol recipe, twice. The second one is built with everything shifted left
-  const gap = t.frozen ? -.2 : -.44, shift = m => (...a) => { const o = t[m](...a); o.position.x += gap; return o; };
+  const gap = t.frozen ? -.38 : -.44, shift = m => (...a) => { const o = t[m](...a); o.position.x += gap; return o; };
   pistolRecipe(t, { front: -.2, slideMat: M.silver, gripMat: M.dark }); const again = { part: shift('part'), tube: shift('tube'), cone: shift('cone'), cut: shift('cut'), guard: shift('guard') };
   pistolRecipe({ ...again, move: (name, x, y, z) => { const g = t.move(name + '2', x + gap, y, z); return g; } }, { front: -.2, slideMat: M.silver, gripMat: M.dark });
 };
@@ -1294,7 +1399,7 @@ function emblemOf(team) {
   const stitch = g.getImageData(0, 0, 512, 512); for (let i = 0; i < stitch.data.length; i += 4) { const k = .86 + .14 * Math.sin((i / 4 % 512 + Math.floor(i / 2048)) * 1.6); stitch.data[i] *= k; stitch.data[i + 1] *= k; stitch.data[i + 2] *= k; } g.putImageData(stitch, 0, 0); const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return EMBLEMS[team] = new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: .85, polygonOffset: true, polygonOffsetFactor: -2, side: THREE.DoubleSide });
 }
 const weave = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) { const v = 150 + 34 * Math.sin(x * 1.5708) * (y % 4 < 2 ? 1 : -1) + rand(-26, 26); g.fillStyle = `rgb(${v | 0},${v | 0},${v | 0})`; g.fillRect(x, y, 1, 1); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; })();
-const PARTS = ['body', 'head', 'arm0', 'arm1', 'fore0', 'fore1', 'hand0', 'hand1', 'leg0', 'leg1', 'shin0', 'shin1'], HOLD = V(-.1, .04, .47), ARM = [.31, .3];      // where the gun sits, and how long each half of an arm is
+const PARTS = ['body', 'head', 'arm0', 'arm1', 'fore0', 'fore1', 'hand0', 'hand1', 'leg0', 'leg1', 'shin0', 'shin1'], PALM = V(-.1, -.03, .33), ARM = [.31, .3];      // where the right hand goes, and how long each half of an arm is
 function buildPerson(team, slot) {
   const G = {}; PARTS.forEach(k => G[k] = new THREE.Group()); const arms = new THREE.Group(), body = G.body, skin = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .82, bumpMap: weave, bumpScale: .0006, side: THREE.DoubleSide });
   G.head.position.set(0, 1.645, .012); arms.position.y = 1.4; body.add(G.head, arms, G.leg0, G.leg1); for (const i of [0, 1]) { const s = i ? 1 : -1; G['leg' + i].position.set(s * .092, .85, 0); G['shin' + i].position.y = -.45; G['leg' + i].add(G['shin' + i]); G['arm' + i].position.set(s * .205 * LOOKS[slot].wide, -.02, -.01); G['fore' + i].position.y = -ARM[0]; G['arm' + i].add(G['fore' + i]); arms.add(G['arm' + i], G['hand' + i]); }      // hinges at the hips, knees, shoulders and elbows
@@ -1313,10 +1418,10 @@ function reach(f, i, to) {
 }
 const _t = V();
 function poseArms(f) {                                                 // right hand on the grip, left hand further forward (or at the belt while reloading)
-  const w = gunOf(f); f.hands[0].position.set(HOLD.x, HOLD.y - .135, HOLD.z - .15); f.hands[0].rotation.set(0, Math.PI, 0); reach(f, 0, _t.set(HOLD.x - .03, HOLD.y - .135, HOLD.z - .235));
-  const L = f.hands[1].position; if (w.twin) { L.set(HOLD.x + .23, HOLD.y - .135, HOLD.z - .15); f.hands[1].rotation.set(0, Math.PI, 0); } else if (w.melee || w.flies === 'blade') { L.set(.13, -.16, .3); f.hands[1].rotation.set(0, Math.PI + .5, 0); } else { L.set(HOLD.x + .018, HOLD.y - .085, Math.min(.57, HOLD.z - (w.hand ?? -.22) * 1.15 - .06)); f.hands[1].rotation.set(0, Math.PI, 1.45); }
+  const w = gunOf(f), k = SIZE[w.sound]; f.hands[0].position.copy(PALM); f.hands[0].rotation.set(0, Math.PI, 0); reach(f, 0, _t.set(PALM.x - .03, PALM.y, PALM.z - .085));
+  const L = f.hands[1].position, sides = w.twin || w.melee || w.flies === 'blade'; if (w.twin) { L.set(PALM.x + .38 * k, PALM.y, PALM.z); f.hands[1].rotation.set(0, Math.PI, 0); } else if (sides) { L.set(.13, -.16, .3); f.hands[1].rotation.set(0, Math.PI + .5, 0); } else if (w.hand > 0) { L.set(PALM.x + .035, PALM.y - .03, PALM.z + .012); f.hands[1].rotation.set(0, Math.PI - .5, .5); } else { L.set(PALM.x + .018, PALM.y + .045 * k, PALM.z + (.13 - (w.hand ?? -.22)) * k - .03); f.hands[1].rotation.set(0, Math.PI, 1.45); }       // the left hand goes further forward on a long gun, or round the right hand on a pistol
   if (f.dip > .02) { const k = f.dip * (.5 + .5 * Math.sin((f.t || 0) * 1.1)); L.lerp(_t.set(.14, -.42, .16), k); }
-  reach(f, 1, w.twin || w.melee || w.flies === 'blade' ? _t.copy(L).add(_d.set(.03, 0, -.085)) : _t.copy(L).add(_d.set(.05, -.035, -.06)));
+  reach(f, 1, sides || w.hand > 0 ? _t.copy(L).add(_d.set(.03, 0, -.085)) : _t.copy(L).add(_d.set(.05, -.035, -.06)));
 }
 /* Who gets the fine version? The people nearest to the camera. We sculpt at most one a frame, so the game never freezes. */
 const _cam = V(), shadowOnly = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }); let detailWait = 0, most = 10, slow = 0, quick = 0;
@@ -1326,8 +1431,8 @@ function makeFine(f, budget = 1e9) {                                   // sculpt
   if (job.i === PARTS.length) { f.fine = job.made; f.job = null; } return !!f.fine;
 }
 function showFine(f, on) { if (!f.fine || f.isFine === on) return; f.isFine = on; f.fine.forEach((m, i) => { m.visible = on; f.flesh[i].glued.material = on ? shadowOnly : f.skin; }); for (const k in f.held) f.held[k].children[0].geometry = on ? gunShapeFine(k) : gunShape(k); }      // the simple body stays, unseen, to make the shadow
-function tuneDetail(ms) {                                              // is this computer keeping up? If not, fewer people get the fine version. If it's easy, more do
-  if (ms > 24) slow++; else if (ms < 18) quick++; if (slow + quick < 90) return; if (slow > 40) most = Math.max(1, most - 2); else if (quick > 80) most = Math.min(touch ? 3 : 10, most + 1); slow = quick = 0;
+function tuneDetail(ms) { const had = most;                                              // is this computer keeping up? If not, fewer people get the fine version. If it's easy, more do
+  if (ms > 24) slow++; else if (ms < 18) quick++; if (slow + quick < 90) return; if (slow > 40) most = Math.max(1, most - 2); else if (quick > 80) most = Math.min(touch ? 3 : 10, most + 1); slow = quick = 0; if (most !== had) { plenty = clamp(most / (touch ? 3 : 10), .2, 1); sprinkled.forEach(it => it.count = Math.round(it.full * plenty)); }      // and thinner grass
 }
 function updateDetail(all) {
   camera.getWorldPosition(_cam); const near = fighters.filter(f => !f.out && f.mesh.visible).map(f => [f, f.mesh.position.distanceTo(_cam)]).sort((a, b) => a[1] - b[1]); let busy = false;
@@ -1342,9 +1447,10 @@ TEAMS.forEach((T, team) => T.names.forEach((name, i) => {
   scene.add(f.mesh); fighters.push(f);
 }));
 let player = fighters[0], chosen = 0;
+function placeGun(g, kind) { const k = SIZE[kind]; g.scale.setScalar(k); g.position.set(PALM.x, PALM.y + .13 * k, PALM.z + .13 * k); g.rotation.set(0, Math.PI, 0); }       // slide the gun until its handle is in the right hand
 function holdGun(f) {                                                 // show the right gun in this person's hands, making it the first time it's needed
   const kind = gunOf(f).sound;
-  if (!f.held[kind]) { const g = f.held[kind] = new THREE.Group(); g.position.copy(HOLD); g.rotation.y = Math.PI; g.scale.setScalar(1.15); f.arms.add(g); mesh(f.isFine ? gunShapeFine(kind) : gunShape(kind), f.skin, 0, 0, 0, g); }
+  if (!f.held[kind]) { const g = f.held[kind] = new THREE.Group(); placeGun(g, kind); f.arms.add(g); mesh(f.isFine ? gunShapeFine(kind) : gunShape(kind), heldSkin, 0, 0, 0, g); }
   for (const k in f.held) f.held[k].visible = k === kind; return f.held[kind];
 }
 const crews = () => MODES[mode].crews === 4 ? [0, 1, 2, 3] : [chosen & ~1, chosen | 1];      // rivals come in twos: Skulls and Vipers, Wolves and Ravens
@@ -1393,7 +1499,7 @@ function startDoll(f, push, headHit) {
   f.doll = { dots, was, time: 0, gun: g, gunVel: V(f.vel.x + push.x * .3 + rand(-1, 1), 2.5, f.vel.z + push.z * .3 + rand(-1, 1)), spin: rand(-7, 7) };
 }
 function endDoll(f) {
-  if (!f.doll) return; const g = f.doll.gun; f.arms.add(g); g.position.copy(HOLD); g.rotation.set(0, Math.PI, 0); g.scale.setScalar(1.15); f.doll = null;
+  if (!f.doll) return; const g = f.doll.gun; f.arms.add(g); placeGun(g, gunOf(f).sound); f.doll = null;
   for (const p of [f.arms, ...f.flesh]) p.rotation.set(0, 0, 0);
 }
 function keepOut(p, was, r) {                                         // one dot against the ground and the walls
@@ -1471,7 +1577,10 @@ function animatePerson(f, dt) {
    8. YOU: moving, the camera, and the gun in your hands
    ============================================================ */
 let thirdPerson = false;
-const gun = new THREE.Group(); camera.add(gun);
+/* THE HAND LENS. Your eyes use a wide view (75 degrees) so you can see enemies, but a wide view stretches
+   things close to the camera, like a selfie held too near. Squashing the gun forwards and backwards by
+   just the right amount gives the same picture as a second camera with a narrow 46 degree view. */
+const lens = new THREE.Group(), gun = new THREE.Group(); lens.scale.z = Math.tan(23 * Math.PI / 180) / Math.tan(37.5 * Math.PI / 180); camera.add(lens); lens.add(gun);
 /* HANDS. A gripping hand is a palm, four curled fingers made of three pieces each, and a thumb.
    side = 1 makes a right hand and -1 mirrors it into a left one. */
 function gripHand(h, side, glove, skin) {
@@ -1483,23 +1592,26 @@ function gripHand(h, side, glove, skin) {
 function holdHand(h, glove, skin) {                                    // the other hand: palm underneath, thumb along the side
   const bit = (w, a, d, m, x, y, z, rz = 0) => { const q = mesh(slab2(w, a, d), m, x, y, z, h); q.rotation.z = rz; return q; };
   bit(.08, .034, .1, glove, -.004, -.008, 0); bit(.04, .05, .075, glove, -.036, -.018, .025, .5); for (let k = 0; k < 4; k++) { const z = -.04 + k * .0265; bit(.034, .04, .0245, glove, .04, .008, z, -.35); bit(.024, .036, .0235, skin, .046, .038, z, .15); bit(.024, .022, .022, skin, .036, .058, z, .8); }
-  const t = bit(.026, .03, .055, glove, -.046, .012, -.005, .25); t.rotation.x = .35; const u = bit(.022, .024, .046, skin, -.047, .034, -.045, .15); u.rotation.x = .3;
+  const t = bit(.026, .028, .055, glove, -.045, .006, -.012, .25); t.rotation.x = .06; const u = bit(.021, .022, .046, skin, -.043, .012, -.055, .15); u.rotation.x = .02;      // the thumb lies along the side
 }
 const slab2 = (w, h, d) => { const g = slab(1, 1, 1).clone(), p = g.attributes.position; const r = Math.min(w, h, d) * .36, b = new THREE.BoxGeometry(1, 1, 1, 5, 5, 5), q = b.attributes.position, n = b.attributes.normal; for (let i = 0; i < q.count; i++) { const v = V(q.getX(i) * 2, q.getY(i) * 2, q.getZ(i) * 2), c = V(clamp(v.x * w / 2, -w / 2 + r, w / 2 - r), clamp(v.y * h / 2, -h / 2 + r, h / 2 - r), clamp(v.z * d / 2, -d / 2 + r, d / 2 - r)), o = V(v.x * w / 2, v.y * h / 2, v.z * d / 2).sub(c); if (o.lengthSq() < 1e-12) o.copy(v); o.normalize(); q.setXYZ(i, c.x + o.x * r, c.y + o.y * r, c.z + o.z * r); n.setXYZ(i, o.x, o.y, o.z); } return b; };      // even rounder, for fingers
-function sleeveArm(h, sleeve, cuff, x, y, z, rx, ry, start) {          // a forearm with folds in the cloth
-  const a = new THREE.Group(); a.position.set(x, y, z); a.rotation.set(rx, ry, 0); h.add(a); const p = [[-.62, 0], [-.62, .088]]; for (let k = 0; k <= 18; k++) { const u = k / 18; p.push([-.62 + u * (.62 + start), .088 - u * .03 + Math.sin(k * 1.9) * .0035 * (.4 + u)]); } p.push([start, 0]);
-  mesh(turned(p, 28), sleeve, 0, 0, 0, a); mesh(turned([[start - .06, .06], [start - .056, .067], [start - .008, .065], [start, .058], [start, 0]], 28), cuff, 0, 0, 0, a); mesh(turned([[start - .02, .046], [start + .035, .04], [start + .035, 0]], 24), sleeve.dark, 0, 0, 0, a);
+let clothSkin = null;
+function sleeveArm(h, crew, x, y, z, rx, ry, start) {                  // the same folded cloth that everybody else wears
+  clothSkin = clothSkin || new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85, bumpMap: weave, bumpScale: .0006, side: THREE.DoubleSide }); const K = CREWS[crew], C = new Clay(1), a = new THREE.Group(); a.position.set(x, y, z); a.rotation.set(rx, ry, 0); h.add(a);
+  C.loft([[1.5, .118, .112], [1.2, .116, .11], [.9, .108, .103], [.66, .098, .094], [.5, .092, .088], [.34, .083, .079], [.2, .074, .07], [.1, .066, .062], [.04 - start, .061, .058]], K.sleeve, { n: [64, 110], sq: 2.1, folds: [.0068, 48, 3 + x * 40], caps: false });
+  C.loft([[.075, .063, .06], [.068, .07, .067], [.012, .068, .065], [.0, .062, .059], [.004, .05, .048]], K.cuff, { n: [110, 14], caps: false, tint: q => Math.sin(q * 34) > .1 ? undefined : new THREE.Color(K.cuff).multiplyScalar(.72).getHex() }); C.loft([[.05, .05, .048], [.0, .047, .045], [-.05, .042, .04]], K.glove, { n: [36, 8], caps: false });
+  mesh(C.geometry().rotateX(Math.PI / 2).translate(0, 0, start), clothSkin, 0, 0, 0, a);
 }
 const barrels = {};
 function barrelOf(t, w) {                                               // made the first time you hold it, then kept
   const key = t + w.sound; if (barrels[key]) return barrels[key];
-  const g = new THREE.Group(), glove = [CLOTH.black, CLOTH.leather, CLOTH.black, CLOTH.black][t], sleeve = [CLOTH.ash, CLOTH.olive, CLOTH.blue, CLOTH.coat][t], cuff = [CLOTH.red, CLOTH.leather, CLOTH.fur, CLOTH.purple][t], fingers = paint(LOOKS[0].skin); gun.add(g); g.home = w.melee || w.flies === 'blade' ? V(-.04, .13, -.06) : w.spin ? V(0, -.03, -.02) : w.twin ? V(0, .05, 0) : V();
+  const g = new THREE.Group(), glove = [CLOTH.black, CLOTH.leather, CLOTH.black, CLOTH.black][t], fingers = paint(LOOKS[0].skin); gun.add(g); g.home = w.melee || w.flies === 'blade' ? V(-.04, .13, -.06) : w.spin ? V(0, -.03, -.02) : w.twin ? V(0, .05, 0) : V();
   g.parts = buildGun(w.sound, g);
   const hand = (x, y, z) => { const h = new THREE.Group(); h.position.set(x, y, z); h.home = h.position.clone(); g.add(h); return h; };
   const right = g.right = hand(0, -.13, .13), left = g.left = hand(...(w.melee || w.flies === 'blade' ? [-.42, -.13, -.06] : w.twin ? [-.44, -.13, .13] : w.spin ? [-.1, -.09, -.2] : [-.02, -.09, w.hand ?? -.22]));   // each hand brings its sleeve along
-  const cloth = m => { const c = stuff(m.color.getHex(), .95); c.dark = fists; return c; }, fists = stuff(glove.color.getHex(), .7, 0, grit), skin = stuff(fingers.color.getHex(), .75), arms = cloth(sleeve), band = cloth(cuff);
-  gripHand(right, 1, fists, skin); sleeveArm(right, arms, band, .045, -.035, .1, .25, .2, -.01);
-  if (w.melee || w.flies === 'blade' || w.twin) { gripHand(left, -1, fists, skin); sleeveArm(left, arms, band, -.045, -.035, .1, .28, -.25, -.01); } else { holdHand(left, fists, skin); sleeveArm(left, arms, band, -.045, -.045, .07, .35, -.5, -.01); }
+  const fists = stuff(glove.color.getHex(), .7, 0, grit), skin = stuff(fingers.color.getHex(), .75);
+  gripHand(right, 1, fists, skin); sleeveArm(right, t, .045, -.035, .1, .25, .2, -.01);
+  if (w.melee || w.flies === 'blade' || w.twin) { gripHand(left, -1, fists, skin); sleeveArm(left, t, -.045, -.035, .1, .28, -.25, -.01); } else { holdHand(left, fists, skin); sleeveArm(left, t, -.045, -.045, .07, .35, -.5, -.01); }
   fuse(right); fuse(left);
   g.traverse(o => o.castShadow = false); g.visible = false; return barrels[key] = g;
 }
@@ -1532,7 +1644,7 @@ function updateReload(dt) {
   poseGun(); const b = barrelOf(player.team, gunOf(player)).parts.barrels; if (b && gunOf(player).spin) b.rotation.z = spinAngle;
 }
 const gunOf = f => f.guns[f.weapon];
-const REST = V(.27, -.24, -.55); gun.scale.setScalar(.85);
+const REST = V(.19, -.165, -.86); gun.scale.setScalar(.6);
 function pickWeapon(i) { if (!player.guns[i] || i === player.weapon && reloading) return; playClip(); player.salvo = 0; player.weapon = i; if (!gunOf(player).melee) player.lastGun = i; player.wait = Math.max(player.wait, .15); player.kick = .3; const b = barrelOf(player.team, gunOf(player)); for (const k in barrels) barrels[k].visible = barrels[k] === b; drawHud(); }
 
 function updatePlayer(dt) {
@@ -1594,11 +1706,11 @@ function updatePlayer(dt) {
 const ray = new THREE.Ray(), ball = new THREE.Sphere(), body = new THREE.Box3(), shots = [];
 const rocketGeo = new THREE.CylinderGeometry(.06, .1, .5, 8).rotateX(Math.PI / 2);
 gun.add(muzzleFlash);
-function muzzleOf(f) { return f.you && !thirdPerson ? gun.localToWorld(V(gunOf(f).twin && f.flip ? -.44 : 0, .02, -gunOf(f).muzzle)) : f.arms.localToWorld(V(HOLD.x, HOLD.y + .02, HOLD.z + gunOf(f).muzzle * 1.15)); }
+function muzzleOf(f) { return f.you && !thirdPerson ? gun.localToWorld(V(gunOf(f).twin && f.flip ? -.44 : 0, .02, -gunOf(f).muzzle)) : f.arms.localToWorld(V(PALM.x, PALM.y + .15 * SIZE[gunOf(f).sound], PALM.z + (.13 + gunOf(f).muzzle) * SIZE[gunOf(f).sound])); }
 function fire(f, from, dir, w, spread, power) {
   f.flip = !f.flip; f.wait = w.wait; if (w.melee) return stab(f, from, dir, w, power);
   const muzzle = muzzleOf(f), near = f.you ? 1 : .5 / (1 + from.distanceTo(player.pos) / 9); play(w.sound, near);
-  if (!w.flies && (f.you || near > .2)) { flash.position.copy(muzzle); flash.color.set(0xffc46b); flash.intensity = f.you ? 2.5 : 1.5; }
+  if (!w.flies && (f.you || near > .2)) { flash.position.copy(muzzle); flash.color.set(0xffc46b); flash.intensity = f.you ? 1.1 : 1; }
   if (w.flies) { /* nothing burns, so no flash */ }
   else if (f.you) { muzzleFlash.position.set(w.twin && f.flip ? -.44 : 0, .02, -w.muzzle); muzzleFlash.rotation.z = rand(0, 3); muzzleFlash.scale.setScalar(w.pellets > 1 ? 1.7 : rand(.8, 1.2)); flashLeft = .045; }
   else burst(muzzle, 0xffc04d, 2, 1, .09);
@@ -1812,9 +1924,10 @@ const supplies = [2, 0, 0, 1, 1].map(kind => {                         // each m
 /* LOOT: guns lying around. Each one has a random spot and a random kind, so every match is different. */
 const loot = [], FINDS = ['rifle', 'pump', 'revolver', 'smg', 'sawed', 'sniper', 'rifle', 'smg', 'revolver', 'pump', 'rocket', 'grenade', 'crossbow', 'akimbo', 'throwing', 'minigun'];
 const SPECIALS = Object.keys(GUNS).filter(k => GUNS[k].special), findable = () => mode === 'quick' ? [...FINDS, ...SPECIALS, ...SPECIALS] : FINDS;      // Quick Play mixes the special guns in
-const lootSkin = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .45, metalness: .35, envMap: shine });
+const lootSkin = heldSkin;
 function addLoot(kind, p, life = 0) {
-  const g = new THREE.Group(), y = floorUnder(p, 1 + ground(p.x, p.z)); g.position.set(p.x, y + .85, p.z); const m = mesh(gunShape(kind), lootSkin, 0, 0, 0, g); m.scale.setScalar(1.55); m.rotation.z = .25;
+  const g = new THREE.Group(), y = floorUnder(p, 1 + ground(p.x, p.z)); g.position.set(p.x, y + .85, p.z); const m = mesh(gunShape(kind), lootSkin, 0, 0, 0, g); m.scale.setScalar(1.5 * SIZE[kind]);      // a bit bigger than real, so you can spot it
+  m.rotation.z = .25;
   mesh(new THREE.RingGeometry(.5, .62, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe6a8, transparent: true, opacity: .75, side: THREE.DoubleSide }), 0, -.8, 0, g); mesh(new THREE.CylinderGeometry(.03, .03, 4, 6), new THREE.MeshBasicMaterial({ color: 0xffe6a8, transparent: true, opacity: .3 }), 0, 2, 0, g);
   scene.add(g); const l = { g, kind, wait: 0, life, model: m }; loot.push(l); return l;
 }
@@ -1836,7 +1949,7 @@ function updateLoot(dt) {
       if (!alive(f) || Math.hypot(f.pos.x - l.g.position.x, f.pos.z - l.g.position.z) > 1.3 || Math.abs(f.feet + .85 - l.g.position.y) > 1.3 || l.rack && f.guns.includes(GUNS[l.kind]) || !giveGun(f, GUNS[l.kind])) continue;
       if (l.rack) { f.ammo = f.guns.map(() => Infinity); drawHud(); }
       if (f.you) { play('pickup'); say('', GUNS[l.kind].name, 1.4); }
-      if (l.rack) l.wait = .6; else if (l.life) removeLoot(l); else { const p = lootSpot(); const F = findable(); l.kind = F[Math.floor(rand(0, F.length))]; l.model.geometry = gunShape(l.kind); l.g.position.set(p.x, floorUnder(p, 1 + ground(p.x, p.z)) + .85, p.z); l.wait = 8; } break;   // a different gun turns up somewhere else
+      if (l.rack) l.wait = .6; else if (l.life) removeLoot(l); else { const p = lootSpot(); const F = findable(); l.kind = F[Math.floor(rand(0, F.length))]; l.model.geometry = gunShape(l.kind); l.model.scale.setScalar(1.5 * SIZE[l.kind]); l.g.position.set(p.x, floorUnder(p, 1 + ground(p.x, p.z)) + .85, p.z); l.wait = 8; } break;   // a different gun turns up somewhere else
     }
   }
 }
@@ -2212,7 +2325,7 @@ function frame(now) {
   }
   stage.intensity = state === 'menu' ? .9 : lobby ? 1.1 + (calm ? 0 : Math.sin(now / 90) * .12 + Math.sin(now / 37) * .08) : 0;   // lights the menu, and flickers as the campfire
   if (lobby) stage.position.set(-4, 1.4, 2); else stage.position.set(0, 3.5, 14); stage.color.set(lobby ? 0xff9a4d : 0xffe2c4);
-  if (state !== 'pause') { if (document.hasFocus()) tuneDetail(now - before); updateDetail(); }
+  if (state !== 'pause') { breeze.value += dt; if (document.hasFocus()) tuneDetail(now - before); updateDetail(); }
   if (state !== 'pause') { fighters.forEach(f => animatePerson(f, dt)); updateEffects(dt); }
   renderer.render(scene, camera);
 }
