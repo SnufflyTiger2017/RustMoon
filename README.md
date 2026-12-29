@@ -14,7 +14,7 @@ Skulls, Vipers, Wolves and Ravens. Each has its own outfit, four guns and a knif
 - **Solo:** twelve players, every man for himself, first to 8
 
 ## Maps
-Rust Yard, Frost Pass, Hill Farm, Night Blocks, Jungle Temple, Train Canyon (keep off the track!), Pirate Beach and Moon Base (low gravity). The hideout has a gate to each one, plus a shooting range, a gun wall, a jump course, football and a training dummy.
+Rust Yard, Frost Pass, Hill Farm, Night Blocks, Jungle Temple, Train Canyon (keep off the track!), Pirate Beach and Moon Base (low gravity). On Train Canyon a steam engine crosses every few seconds, and the health boxes there sit on the rails. Bots find their way with A* on a grid built for each map. The hideout has a gate to each one, plus a shooting range, a gun wall, a jump course, football and a training dummy.
 
 ## Controls
 | Key | What it does |
